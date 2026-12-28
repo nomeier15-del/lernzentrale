@@ -58,16 +58,25 @@ function itTask(d){const x=DB.DAILY[d];if(!x||!x[1])return'';const id='it-'+d,ok
   return `<div class="it${ok?' done':''}"><label class="ck"><input type="checkbox" data-p="${id}"${ok?' checked':''} aria-label="Tägliche IT-Aufgabe erledigt"></label><div><h3>15 Minuten IT: ${esc(x[1])}</h3></div><span class="h">0,25 h</span></div>`}
 const top=(h,p,x='')=>`<section class="top"><div class="in"><h1>${h}</h1>${p?`<p>${p}</p>`:''}${x}</div></section>`;
 function track(){let nx=true;return `<div class="track">${EXAM.map(p=>{const n=until(p[1]);const c=n<0?'past':nx?(nx=false,'nx'):'';return `<div class="${c}"><b class="num${n<1?' w':''}">${n<0?'fertig':n===0?'heute':n}</b><span>${n>0?(n===1?'Tag bis ':'Tage bis '):''}${p[3]}</span><span>${nice(p[1])}</span></div>`}).join('')}</div>`}
+/* Wochenkalender: sel = gewählter Tag */
+let sel=day();
+const plus=(s,n)=>{const d=toD(s);d.setDate(d.getDate()+n);return ymd(d)},monday=s=>plus(s,-((toD(s).getDay()+6)%7));
+function week(){const m=monday(sel),t=day(),ds=[...Array(7)].map((_,i)=>plus(m,i)),sh=d=>toD(d).toLocaleDateString('de-DE',{day:'numeric',month:'numeric'});
+  const sum=DB.PLAN.filter(p=>ds.includes(when(p))).reduce((n,p)=>n+p[2],0);
+  return `<div class="wh"><h2>Woche ${sh(ds[0])} bis ${sh(ds[6])}</h2><div><button data-w="-7" aria-label="Vorige Woche">‹</button><button data-w="0">Heute</button><button data-w="7" aria-label="Nächste Woche">›</button></div></div>
+  <p class="ws">${sum?sum+' Stunden geplant':'Keine Lernblöcke in dieser Woche'}</p>
+  <div class="week">${ds.map(d=>{const b=DB.PLAN.filter(p=>when(p)===d),x=DB.DAILY[d]?.[1];
+    return `<button class="d${d===t?' now':''}${d<t?' gone':''}" data-d="${d}" aria-pressed="${d===sel}"><b>${toD(d).toLocaleDateString('de-DE',{weekday:'short'}).replace('.','')} <span>${toD(d).getDate()}</span></b><div>${b.map(p=>p[2]?`<i class="s-${p[3]}${isDone(p[0])?' ok':''}"><u>${p[3]}</u> ${p[2]} h<small>${p[4]}</small></i>`:`<i class="s-ex"><u>Prüfung ${p[3]}</u></i>`).join('')}${x?`<i class="s-min${isDone('it-'+d)?' ok':''}">IT 15 Min.</i>`:''}${!b.length&&!x?'<em>frei</em>':''}</div></button>`}).join('')}</div>`}
 function heute(){
-  const t=day(),L1=DB.PLAN.filter(p=>when(p)===t),late=DB.PLAN.filter(p=>p[2]&&when(p)<t&&!isDone(p[0]));
+  const t=day(),L1=DB.PLAN.filter(p=>when(p)===t),SL=DB.PLAN.filter(p=>when(p)===sel),late=DB.PLAN.filter(p=>p[2]&&when(p)<t&&!isDone(p[0]));
   const h=L1.reduce((s,p)=>s+p[2],0),dl=DB.DAILY[t],st=dl?dl[0]:[],n=st.length?due(st).length:0;
   const nd=[...new Set(DB.PLAN.map(when))].filter(d=>d>t).sort()[0];
   const cards=st.length?`<h2>Karteikarten</h2><div class="go"><div><p class="num">${n?n+(n===1?' Karte':' Karten')+' offen':'Für heute geschafft'}</p><p>${st.map(s=>stack(s)[1]).join(', ')}</p></div>${n?`<a href="#karten" data-today><button class="main" tabindex="-1">Karten lernen</button></a>`:''}</div>`:'';
-  const todo=L1.map(p=>block(p)).join('')+itTask(t);
+  const todo=SL.map(p=>block(p)).join('')+itTask(sel);
   return top(nice(t,1),h?`${h} Stunden geplant`:'Heute steht kein Lernblock im Plan.',track())+`<div class="body"><div class="in">
-  ${todo?`<h2 style="margin-top:0">Heute dran</h2>${todo}`:''}${cards}
+  ${week()}<div id="tag"><h2>${sel===t?'Heute dran':nice(sel,1)}</h2>${todo||'<p>An diesem Tag steht nichts im Plan.</p>'}</div>${cards}
   ${late.length?`<h2>Noch offen von vorher</h2>${late.map(p=>block(p,1)).join('')}`:''}
-  ${nd?`<h2>Als Nächstes: ${nice(nd,1)}</h2>${DB.PLAN.filter(p=>when(p)===nd).map(p=>block(p)).join('')}`:''}</div></div>`}
+  ${nd&&sel===t?`<h2>Als Nächstes: ${nice(nd,1)}</h2>${DB.PLAN.filter(p=>when(p)===nd).map(p=>block(p)).join('')}`:''}</div></div>`}
 let filt='*',old=false;
 function plan(){
   const t=day(),all=DB.PLAN.filter(p=>filt==='*'||p[3]===filt),days=[...new Set([...all.map(when),...(filt==='*'||filt==='IT'?Object.keys(DB.DAILY).filter(d=>DB.DAILY[d][1]):[])])].sort(),past=days.filter(d=>d<t);
@@ -141,6 +150,8 @@ view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(
   else if(b.dataset.s){S=b.dataset.s;M='due';K='*';Q=null}
   else if(b.id==='show'){tried=$('try')?.value||'';open=true;draw(1);$('yes').focus({preventScroll:true})}
   else if(b.id==='yes')rate(true);else if(b.id==='no')rate(false);else if(b.id==='undo')undo();
+  else if(b.dataset.d||b.dataset.w!==undefined){const w=+b.dataset.w,y=scrollY;sel=b.dataset.d||(w?plus(sel,w):day());draw();scrollTo(0,y);const f=b.dataset.d?`[data-d="${sel}"]`:`[data-w="${w}"]`;view.querySelector(f)?.focus({preventScroll:true});
+    if(b.dataset.d){const g=$('tag');if(g.getBoundingClientRect().top>innerHeight-160)g.scrollIntoView({block:'center'})}}
   else if(b.id==='old'){old=!old;draw()}
   else if(b.dataset.o)openFile(b.dataset.o,b);
   else if(b.dataset.x){const id=b.dataset.x;if(ask!==id){ask=id;drawFiles();return}ask='';
@@ -154,7 +165,7 @@ view.addEventListener('change',e=>{const t=e.target,d=t.dataset;
 view.addEventListener('input',e=>{const t=e.target;if(t.id==='find'){find=t.value;$('list').innerHTML=hits()}else if(t.dataset.n)put('notes',t.dataset.n,{v:t.value})});
 view.addEventListener('keydown',e=>{if(e.target.id==='try'&&e.key==='Tab'&&!e.shiftKey){e.preventDefault();e.target.setRangeText('    ',e.target.selectionStart,e.target.selectionEnd,'end')}});
 addEventListener('hashchange',()=>DB&&route());
-document.addEventListener('visibilitychange',()=>{if(!DB)return;if(document.hidden){if(dirty.size)sync();return}if(drawn!==day()){drawn=day();Q=null;last=null;draw()}sync(true)});
+document.addEventListener('visibilitychange',()=>{if(!DB)return;if(document.hidden){if(dirty.size)sync();return}if(drawn!==day()){drawn=day();sel=drawn;Q=null;last=null;draw()}sync(true)});
 addEventListener('online',()=>DB&&sync(true));
 
 /* Login */
