@@ -1,0 +1,177 @@
+{
+const $=i=>document.getElementById(i),view=$('view');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ymd=t=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+const day=(n=0)=>{const t=new Date();t.setDate(t.getDate()+n);return ymd(t)};
+const toD=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
+const nice=(s,long)=>toD(s).toLocaleDateString('de-DE',long?{weekday:'long',day:'numeric',month:'long'}:{weekday:'short',day:'numeric',month:'numeric'});
+const until=s=>Math.round((toD(s)-toD(day()))/864e5);
+const NAME={TZ:'Technisches Zeichnen',BWL:'BWL',Chemie:'Chemie und Werkstoffe',TM:'Technische Mechanik',Mathe:'Mathe',IT:'IT'};
+const NEW=15,GAP=[1,3,6,10];
+/* Verbindung: privates GitHub-Repository, Zugang nur mit dem Schlüssel des Besitzers */
+let token='',sha=null;
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
+async function api(path,o={}){const x=await fetch('https://api.github.com/repos/'+CONFIG.repo+'/contents/'+path.split('/').map(encodeURIComponent).join('/'),{cache:'no-store',...o,headers:{Authorization:'Bearer '+token,Accept:o.accept||'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
+  if(!x.ok){const e=new Error('GitHub '+x.status);e.status=x.status;throw e}return x}
+const raw=p=>api(p,{accept:'application/vnd.github.raw+json'});
+const write=(p,bytes,h,m)=>api(p,{method:'PUT',body:JSON.stringify({message:m,content:b64(bytes),...(h?{sha:h}:{})})}).then(x=>x.json());
+let DB,CARD={},EXAM=[];
+
+/* Speicher: L[bereich][id]={...,t}. Der neueste Zeitstempel gewinnt. */
+let L={},dirty=new Set(),timer,busy=false;
+const mem=()=>'lern-stand';
+const keep=()=>{try{localStorage.setItem(mem(),JSON.stringify({L,d:[...dirty]}))}catch{}};
+const status=t=>$('sync').textContent=t;
+const get=(k,id)=>{const r=L[k]?.[id];return r&&!r.x?r:undefined};
+function put(k,id,v){(L[k]??={})[id]={...v,t:Date.now()};dirty.add(k);keep();status('Speichert …');clearTimeout(timer);timer=setTimeout(sync,5000)}
+function merge(k,r){let ch=false,up=false;const l=L[k]??={};
+  for(const i in r)if(!l[i]||(r[i].t||0)>(l[i].t||0)){l[i]=r[i];ch=true}
+  for(const i in l)if(!r[i]||(l[i].t||0)>(r[i].t||0))up=true;
+  if(up)dirty.add(k);else dirty.delete(k);return ch}
+async function pull(){let r={};
+  try{const j=await(await api('progress.json')).json();sha=j.sha;r=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt(0))))}
+  catch(e){if(e.status!==404)throw e;sha=null}
+  let ch=false;for(const k of new Set([...Object.keys(r),...Object.keys(L)]))ch=merge(k,r[k]||{})||ch;return ch}
+async function sync(redraw){
+  if(busy)return;busy=true;clearTimeout(timer);let ch=false,again=false;
+  try{
+    ch=await pull();
+    for(let n=0;dirty.size;n++){const s=JSON.stringify(L);
+      try{const j=await write('progress.json',new TextEncoder().encode(s),sha,'Fortschritt');sha=j.content.sha;
+        if(JSON.stringify(L)===s)dirty.clear();else again=true;break}
+      catch(e){if((e.status!==409&&e.status!==422)||n>2)throw e;ch=await pull()||ch}}
+    keep();if(!again)status('Fortschritt gespeichert');
+  }catch(e){keep();status(e.status===401?'Dein Zugangsschlüssel ist abgelaufen. Melde dich ab und mit einem neuen wieder an.':e.status?'GitHub nimmt gerade nichts an. Dein Fortschritt ist auf diesem Gerät gesichert.':'Offline. Dein Fortschritt wird übertragen, sobald du wieder Internet hast.')}
+  busy=false;
+  if(again)timer=setTimeout(sync,5000);
+  if(ch&&redraw===true&&!(page==='karten'&&(open||last))&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName)){Q=null;draw()}
+}
+
+/* Plan */
+const when=p=>get('plan',p[0])?.d||p[1],isDone=id=>!!get('plan',id)?.v;
+const SUB={TZ:'TZ',Chemie:'Chemie',IT:'IT',TM:'TM',BWL:'BWL',Mathe:'Mathe'};
+function block(p,late){
+  if(!p[2])return `<div class="ex"><h3>${p[4]}</h3><p>${p[5]}</p></div>`;
+  const d=when(p),ok=isDone(p[0]);
+  return `<div class="it${ok?' done':''}"><label class="ck"><input type="checkbox" data-p="${p[0]}"${ok?' checked':''} aria-label="${esc(p[4])} erledigt"></label><div><h3>${p[4]}</h3><p>${SUB[p[3]]}${late||d!==p[1]?', geplant für '+nice(late?d:p[1]):''}</p><p>${p[5]}</p><details><summary>Verschieben</summary><input type="date" data-m="${p[0]}" value="${d}" min="${day()}" max="2027-02-05" aria-label="Neues Datum"></details></div><span class="h">${p[2]} h</span></div>`}
+function itTask(d){const x=DB.DAILY[d];if(!x||!x[1])return'';const id='it-'+d,ok=isDone(id);
+  return `<div class="it${ok?' done':''}"><label class="ck"><input type="checkbox" data-p="${id}"${ok?' checked':''} aria-label="Tägliche IT-Aufgabe erledigt"></label><div><h3>15 Minuten IT: ${esc(x[1])}</h3></div><span class="h">0,25 h</span></div>`}
+const top=(h,p,x='')=>`<section class="top"><div class="in"><h1>${h}</h1>${p?`<p>${p}</p>`:''}${x}</div></section>`;
+function track(){let nx=true;return `<div class="track">${EXAM.map(p=>{const n=until(p[1]);const c=n<0?'past':nx?(nx=false,'nx'):'';return `<div class="${c}"><b class="num${n<1?' w':''}">${n<0?'fertig':n===0?'heute':n}</b><span>${n>0?(n===1?'Tag bis ':'Tage bis '):''}${p[3]}</span><span>${nice(p[1])}</span></div>`}).join('')}</div>`}
+function heute(){
+  const t=day(),L1=DB.PLAN.filter(p=>when(p)===t),late=DB.PLAN.filter(p=>p[2]&&when(p)<t&&!isDone(p[0]));
+  const h=L1.reduce((s,p)=>s+p[2],0),dl=DB.DAILY[t],st=dl?dl[0]:[],n=st.length?due(st).length:0;
+  const nd=[...new Set(DB.PLAN.map(when))].filter(d=>d>t).sort()[0];
+  const cards=st.length?`<h2>Karteikarten</h2><div class="go"><div><p class="num">${n?n+(n===1?' Karte':' Karten')+' offen':'Für heute geschafft'}</p><p>${st.map(s=>stack(s)[1]).join(', ')}</p></div>${n?`<a href="#karten" data-today><button class="main" tabindex="-1">Karten lernen</button></a>`:''}</div>`:'';
+  const todo=L1.map(p=>block(p)).join('')+itTask(t);
+  return top(nice(t,1),h?`${h} Stunden geplant`:'Heute steht kein Lernblock im Plan.',track())+`<div class="body"><div class="in">
+  ${todo?`<h2 style="margin-top:0">Heute dran</h2>${todo}`:''}${cards}
+  ${late.length?`<h2>Noch offen von vorher</h2>${late.map(p=>block(p,1)).join('')}`:''}
+  ${nd?`<h2>Als Nächstes: ${nice(nd,1)}</h2>${DB.PLAN.filter(p=>when(p)===nd).map(p=>block(p)).join('')}`:''}</div></div>`}
+let filt='*',old=false;
+function plan(){
+  const t=day(),all=DB.PLAN.filter(p=>filt==='*'||p[3]===filt),days=[...new Set([...all.map(when),...(filt==='*'||filt==='IT'?Object.keys(DB.DAILY).filter(d=>DB.DAILY[d][1]):[])])].sort(),past=days.filter(d=>d<t);
+  const ok=all.filter(p=>p[2]&&isDone(p[0])).length,tot=all.filter(p=>p[2]).length;
+  return top('Lernplan',`${ok} von ${tot} Blöcken erledigt`,`<div class="ctl" style="margin-top:16px"><label>Fach<select id="pf"><option value="*">Alle Fächer</option>${Object.keys(NAME).map(k=>`<option value="${k}"${filt===k?' selected':''}>${NAME[k]}</option>`).join('')}</select></label></div>`)+`<div class="body"><div class="in">${past.length?`<button id="old">${old?'Vergangene Tage ausblenden':'Vergangene Tage zeigen'}</button>`:''}${days.filter(d=>old||d>=t).map(d=>`<h2>${nice(d,1)}</h2>${all.filter(p=>when(p)===d).map(p=>block(p)).join('')}${filt==='*'||filt==='IT'?itTask(d):''}`).join('')}</div></div>`}
+
+/* Karten */
+const stack=id=>DB.STACKS.find(s=>s[0]===id),ck=s=>'c-'+s,P=c=>get(ck(c[1]),c[0]);
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let S='today',M='due',K='*',Q=null,open=false,last=null,find='',tried='';
+const stacks=()=>S==='today'?(DB.DAILY[day()]?.[0]||[]):[S];
+function due(ids,k='*'){const t=day();return ids.flatMap(s=>{const all=CARD[s],c=all.filter(x=>k==='*'||x[2]===k),n=all.filter(x=>P(x)?.f===t).length;return[...shuf(c.filter(x=>P(x)&&P(x).d<=t)),...c.filter(x=>!P(x)).slice(0,Math.max(0,NEW-n))]})}
+function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||x[2]===K);
+  Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):due(ids,K);open=false;tried=''}
+const sit=c=>P(c)?.b>=2;
+function karten(){
+  if(S==='today'&&!stacks().length)S='itP';if(!Q){fill();last=null}
+  const c=Q[0],ids=stacks(),o=(v,n,s)=>`<option value="${v}"${v===s?' selected':''}>${n}</option>`;
+  const chs=S==='today'?[]:DB.CHAPTERS[S];
+  const chName=c&&DB.CHAPTERS[c[1]].find(x=>x[0]===c[2])[1];
+  return top('Karteikarten','',`<div class="ctl" style="margin-top:14px"><label>Stapel<select id="cs">${DB.DAILY[day()]?o('today','Heute dran: '+DB.DAILY[day()][0].map(s=>stack(s)[1]).join(', '),S):''}${DB.STACKS.map(s=>o(s[0],s[1],S)).join('')}</select></label><label>Lernmodus<select id="cm">${o('due','Heute fällig',M)+o('hard','Nur schwierige',M)+o('all','Alle, gemischt',M)}</select></label><label>Kapitel<select id="cd"${chs.length?'':' disabled'}>${o('*','Alle Kapitel',K)+chs.map(x=>o(x[0],x[1],K)).join('')}</select></label></div>`)+`<div class="body"><div class="in">
+  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='due'?'heute noch '+Q.length:Q.length+' übrig'}<br>${ids.reduce((n,s)=>n+CARD[s].filter(x=>K==='*'||x[2]===K).length,0)} insgesamt</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]?`<textarea id="try" aria-label="Deine Lösung" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea>`:''}${open?`<div class="a">${c[6]}</div>`:''}`:`<p class="q">${M==='hard'?'Hier gibt es keine schwierigen Karten.':'Fertig für heute.'}</p><p>${M==='due'?'Pro Tag kommen höchstens 15 neue Karten je Stapel dazu, morgen geht es weiter. Alle Karten auf einmal siehst du mit „Alle, gemischt“.':'Wähle oben einen anderen Modus oder ein anderes Kapitel.'}</p>`}</div></section>
+  <div class="act">${c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':'<button id="show" class="main">Antwort zeigen</button>':''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
+  <h2>Alle Karten durchsuchen</h2><input id="find" type="search" style="width:100%" placeholder="Suchen, z. B. append oder Steiner" aria-label="Alle Karten durchsuchen" value="${esc(find)}"><div class="list" id="list">${hits()}</div></div></div>`}
+const plain=h=>h.replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,'');
+function hits(){const f=find.trim().toLowerCase();if(f.length<2)return'';const r=DB.CARDS.filter(c=>plain(c[4]+' '+c[5]+' '+c[6]).toLowerCase().includes(f));
+  return r.length?`<p style="margin:12px 0">${r.length} Treffer${r.length>60?', die ersten 60 stehen hier':''}</p>`+r.slice(0,60).map(c=>`<details><summary>${c[4]}</summary><p>${stack(c[1])[1]}, ${esc(c[3])}</p>${c[5]}${c[6]}</details>`).join(''):'<p style="margin:12px 0">Keine Karte gefunden.</p>'}
+function rate(y){const c=Q[0];if(!c||!open)return;const o=P(c),t=day();last={c,o,Q:[...Q]};
+  const early=o&&o.d>t&&y,b=y?Math.min((o?.b??0)+(early?0:1),4):0;
+  Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';
+  put(ck(c[1]),c[0],{b,d:early?o.d:y?day(GAP[b-1]):day(1),f:o?.f||t});draw(1)}
+function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;put(ck(c[1]),c[0],o?{b:o.b,d:o.d,f:o.f}:{x:1});draw(1)}
+
+/* Fächer und Unterlagen */
+const isF=(id,k)=>{const f=get('files',id);return f&&f.k===k};
+let ask='';const open_={};
+const fRow=(id,n,own)=>`<li>${open_[id]?`<a href="${open_[id]}" target="_blank" rel="noopener">${esc(n)} öffnen</a>`:`<button class="link" data-o="${esc(id)}">${esc(n)}</button>`}${own?`<button class="link" data-x="${esc(id)}">${ask===id?'Wirklich löschen?':'Löschen'}</button>`:''}</li>`;
+function drawFiles(){for(const k in NAME){const el=$('f-'+k);if(!el)continue;
+  el.innerHTML=DB.FILES.filter(f=>f[0]===k).map(f=>fRow(f[2],f[1])).join('')+Object.keys(L.files||{}).filter(id=>isF(id,k)).map(id=>fRow(id,get('files',id).n,1)).join('')||'<li>Noch keine Dateien.</li>'}}
+async function openFile(id,b){const t=b.textContent,w=window.open('','_blank');b.disabled=true;b.textContent='Lädt …';
+  try{const u=await(await raw('unterlagen/'+id)).arrayBuffer();open_[id]=URL.createObjectURL(new Blob([u],{type:/\.pdf$/i.test(id)?'application/pdf':/\.png$/i.test(id)?'image/png':/\.jpe?g$/i.test(id)?'image/jpeg':'application/octet-stream'}));if(w)w.location=open_[id];drawFiles()}
+  catch{w?.close();b.disabled=false;b.textContent=t+' (konnte nicht geladen werden, noch einmal tippen)'}}
+function faecher(){return top('Fächer','Prüfungsinfos, Karten, Unterlagen und deine Notizen')+`<div class="body"><div class="in">${EXAM.map(e=>{const k=e[3],b=DB.PLAN.filter(p=>p[3]===k&&p[2]),n=b.filter(p=>!isDone(p[0]));
+  return `<section class="subj"><div><h3>${NAME[k]}</h3><p><b>Prüfung ${nice(e[1],1)}</b></p><ul>${DB.INFO[k].map(x=>`<li>${x}</li>`).join('')}</ul><p>${n.length?`Noch ${n.length} ${n.length===1?'Block':'Blöcke'}, ${n.reduce((s,p)=>s+p[2],0)} Stunden`:'Alle Blöcke erledigt'}</p></div>
+  <div><ul>${DB.STACKS.filter(s=>s[2]===k).map(s=>`<li><a href="#karten" data-s="${s[0]}">Karten ${s[1]}</a><span>${CARD[s[0]].length}</span></li>`).join('')}${(DB.LINKS[k]||[]).map(l=>`<li><a href="${l[1]}" target="_blank" rel="noopener">${l[0]}</a></li>`).join('')}</ul>
+  <b>Unterlagen</b><ul id="f-${k}"></ul><label class="up">Dateien hochladen<input type="file" multiple data-u="${k}"></label><p id="u-${k}" role="status"></p>
+  <label for="n-${k}" style="display:block;margin:16px 0 4px;font-weight:600">Notizen und Fehlerliste</label><textarea id="n-${k}" data-n="${k}">${esc(get('notes',k)?.v||'')}</textarea></div></section>`}).join('')}</div></div>`}
+async function upload(k,list){const m=$('u-'+k);let n=0;
+  for(const f of list){m.textContent=`${++n} von ${list.length} wird hochgeladen …`;
+    if(f.size>25e6){m.textContent=`„${f.name}“ ist größer als 25 MB und wurde nicht hochgeladen.`;break}
+    const id=Date.now().toString(36)+'-'+f.name.normalize('NFKD').replace(/[^\w.\-]+/g,'_').slice(-80);
+    try{await write('unterlagen/'+id,new Uint8Array(await f.arrayBuffer()),null,'Datei');put('files',id,{n:f.name,k});drawFiles()}
+    catch{m.textContent=`„${f.name}“ konnte nicht hochgeladen werden. Versuch es noch einmal.`;break}
+    if(n===list.length)m.textContent=n===1?'Datei hochgeladen.':n+' Dateien hochgeladen.'}}
+
+/* Stand */
+function stand(){const all=DB.CARDS.filter(sit).length,b=DB.PLAN.filter(p=>p[2]),hd=b.filter(p=>isDone(p[0])).reduce((s,p)=>s+p[2],0),h=b.reduce((s,p)=>s+p[2],0);
+  const bar=(n,x,y,u)=>`<div class="bar"><span>${n}</span><i><b style="width:${y?x/y*100:0}%"></b></i><span>${x} / ${y} ${u}</span></div>`;
+  return top('Dein Stand',`${hd} von ${h} Stunden gelernt, ${all} von ${DB.CARDS.length} Karten sitzen`)+`<div class="body"><div class="in"><h2 style="margin-top:0">Lernstunden</h2>${EXAM.map(e=>{const p=b.filter(x=>x[3]===e[3]);return bar(NAME[e[3]],p.filter(x=>isDone(x[0])).reduce((s,x)=>s+x[2],0),p.reduce((s,x)=>s+x[2],0),'h')}).join('')}
+  <h2>Karten, die sitzen</h2><p>Eine Karte sitzt, wenn du sie an zwei verschiedenen Tagen gewusst hast.</p>${DB.STACKS.map(s=>bar(s[1],CARD[s[0]].filter(sit).length,CARD[s[0]].length,'')).join('')}
+  <h2>Kapitel</h2><div class="list">${DB.STACKS.map(s=>`<details><summary>${s[1]}</summary>${DB.CHAPTERS[s[0]].map(([k,n])=>{const c=CARD[s[0]].filter(x=>x[2]===k);return bar(n,c.filter(sit).length,c.length,'')}).join('')}</details>`).join('')}</div></div></div>`}
+
+/* Anzeige */
+const V={heute,plan,karten,faecher,stand};let page='heute',drawn=day();
+function draw(stay){view.innerHTML=V[page]();document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(page==='faecher'){drawFiles()}
+  if(stay){const s=document.querySelector('.sheet');if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:'start'})}}
+function route(){const p=location.hash.slice(1);page=V[p]?p:'heute';draw();scrollTo(0,0)}
+view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(!b)return;
+  if(b.dataset.today!==undefined){S='today';M='due';K='*';Q=null}
+  else if(b.dataset.s){S=b.dataset.s;M='due';K='*';Q=null}
+  else if(b.id==='show'){tried=$('try')?.value||'';open=true;draw(1);$('yes').focus({preventScroll:true})}
+  else if(b.id==='yes')rate(true);else if(b.id==='no')rate(false);else if(b.id==='undo')undo();
+  else if(b.id==='old'){old=!old;draw()}
+  else if(b.dataset.o)openFile(b.dataset.o,b);
+  else if(b.dataset.x){const id=b.dataset.x;if(ask!==id){ask=id;drawFiles();return}ask='';
+    try{const j=await(await api('unterlagen/'+id,{accept:'application/vnd.github.object+json'})).json();await api('unterlagen/'+id,{method:'DELETE',body:JSON.stringify({message:'Datei gelöscht',sha:j.sha})});put('files',id,{x:1})}catch{}drawFiles()}});
+view.addEventListener('change',e=>{const t=e.target,d=t.dataset;
+  if(d.p){put('plan',d.p,{...get('plan',d.p),v:t.checked?1:0});const y=scrollY;draw();scrollTo(0,y)}
+  else if(d.m){if(t.value){put('plan',d.m,{...get('plan',d.m),d:t.value});const y=scrollY;draw();scrollTo(0,y)}}
+  else if(d.u){upload(d.u,[...t.files]);t.value=''}
+  else if(t.id==='pf'){filt=t.value;draw()}
+  else if(t.id==='cs'){S=t.value;K='*';Q=null;draw()}else if(t.id==='cm'){M=t.value;Q=null;draw()}else if(t.id==='cd'){K=t.value;Q=null;draw()}});
+view.addEventListener('input',e=>{const t=e.target;if(t.id==='find'){find=t.value;$('list').innerHTML=hits()}else if(t.dataset.n)put('notes',t.dataset.n,{v:t.value})});
+view.addEventListener('keydown',e=>{if(e.target.id==='try'&&e.key==='Tab'&&!e.shiftKey){e.preventDefault();e.target.setRangeText('    ',e.target.selectionStart,e.target.selectionEnd,'end')}});
+addEventListener('hashchange',()=>DB&&route());
+document.addEventListener('visibilitychange',()=>{if(!DB)return;if(document.hidden){if(dirty.size)sync();return}if(drawn!==day()){drawn=day();Q=null;last=null;draw()}sync(true)});
+addEventListener('online',()=>DB&&sync(true));
+
+/* Login */
+const say=t=>$('le').textContent=t,store=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}},read=k=>{try{return localStorage.getItem(k)}catch{return null}};
+$('lf').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;say('');token=$('pw').value.trim();
+  try{const t=await(await raw('data.json')).text();store('lern-schluessel',token);store('lern-inhalt',t);$('pw').value='';start(t)}
+  catch(x){token='';say(!x.status?'Keine Verbindung. Prüfe dein Internet.':'Dieser Schlüssel passt nicht. Prüfe, ob er vollständig ist und zu lernzentrale-daten gehört.')}
+  $('go').disabled=false};
+let sure=false;
+$('out').onclick=async()=>{await sync();if(dirty.size&&!sure){sure=true;$('out').textContent='Trotzdem abmelden? Nicht übertragener Fortschritt geht verloren.';return}
+  ['lern-stand','lern-schluessel','lern-inhalt'].forEach(k=>store(k,null));location.hash='';location.reload()};
+function start(t){DB=JSON.parse(t);
+  for(const x of DB.STACKS)CARD[x[0]]=DB.CARDS.filter(c=>c[1]===x[0]);EXAM=DB.PLAN.filter(p=>!p[2]);
+  try{const m=JSON.parse(read(mem()));if(m){L=m.L;dirty=new Set(m.d)}}catch{}
+  $('login').hidden=true;$('app').hidden=false;route();status('Fortschritt wird geladen …');sync(true)}
+token=read('lern-schluessel')||'';const saved=read('lern-inhalt');
+if(token&&saved){start(saved);raw('data.json').then(x=>x.text()).then(t=>{if(t!==saved)store('lern-inhalt',t)},()=>{})}
+else $('login').hidden=false;
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+}
