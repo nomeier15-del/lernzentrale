@@ -177,12 +177,13 @@ $('lf').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;say('');toke
 let sure=false;
 $('out').onclick=async()=>{await sync();if(dirty.size&&!sure){sure=true;$('out').textContent='Trotzdem abmelden? Nicht übertragener Fortschritt geht verloren.';return}
   ['lern-stand','lern-schluessel','lern-inhalt'].forEach(k=>store(k,null));location.hash='';location.reload()};
-function start(t){DB=JSON.parse(t);
-  for(const x of DB.STACKS)CARD[x[0]]=DB.CARDS.filter(c=>c[1]===x[0]);EXAM=DB.PLAN.filter(p=>!p[2]);
+function load(t){DB=JSON.parse(t);
+  for(const x of DB.STACKS)CARD[x[0]]=DB.CARDS.filter(c=>c[1]===x[0]);EXAM=DB.PLAN.filter(p=>!p[2])}
+function start(t){load(t);
   try{const m=JSON.parse(read(mem()));if(m){L=m.L;dirty=new Set(m.d)}}catch{}
   $('login').hidden=true;$('app').hidden=false;route();status('Fortschritt wird geladen …');sync(true)}
 token=read('lern-schluessel')||'';const saved=read('lern-inhalt');
-if(token&&saved){start(saved);raw('data.json').then(x=>x.text()).then(t=>{if(t!==saved)store('lern-inhalt',t)},()=>{})}
+if(token&&saved){start(saved);raw('data.json').then(x=>x.text()).then(t=>{if(t===saved)return;store('lern-inhalt',t);if(page!=='karten'&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName)){load(t);Q=null;const y=scrollY;draw();scrollTo(0,y)}},()=>{})}
 else $('login').hidden=false;
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 }
