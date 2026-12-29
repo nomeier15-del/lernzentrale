@@ -44,7 +44,7 @@ async function sync(redraw){
   }catch(e){keep();status(e.status===401?'Dein Zugangsschlüssel ist abgelaufen. Melde dich ab und mit einem neuen wieder an.':e.status?'GitHub nimmt gerade nichts an. Dein Fortschritt ist auf diesem Gerät gesichert.':'Offline. Dein Fortschritt wird übertragen, sobald du wieder Internet hast.')}
   busy=false;
   if(again)timer=setTimeout(sync,5000);
-  if(ch&&redraw===true&&!(page==='karten'&&(open||last))&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName)){Q=null;draw()}
+  if(ch&&redraw===true&&!(page==='karten'&&(open||last||tried))&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName)){Q=null;draw()}
 }
 
 /* Plan */
@@ -100,7 +100,7 @@ const need=s=>Math.min(fresh_(s).length,Math.max(0,goal(s)-done(s)));
 const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0),kn=n=>n+(n===1?' Karte':' Karten');
 const pickM=()=>{const i=stacks();M=rev(i).length?'due':'new'};
 function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||x[2]===K);
-  Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rev(ids).filter(inK)):S==='today'?ids.flatMap(s=>fresh_(s).slice(0,need(s))):c.filter(x=>!P(x));open=false;tried=''}
+  Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rev(ids).filter(inK)):S==='today'?ids.flatMap(s=>fresh_(s).slice(0,need(s))):c.filter(x=>!P(x));open=false;tried='';res=null}
 const sit=c=>P(c)?.b>=2;
 function karten(){
   if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null}
@@ -110,7 +110,7 @@ function karten(){
   const chName=c&&DB.CHAPTERS[c[1]].find(x=>x[0]===c[2])[1];
   return top('Karteikarten','',`<div class="ctl" style="margin-top:14px"><label>Stapel<select id="cs">${live().length?o('today','Alles für heute',S):''}${DB.STACKS.map(s=>o(s[0],s[1],S)).join('')}</select></label><label>Kapitel<select id="cd"${chs.length?'':' disabled'}>${o('*','Alle Kapitel',K)+chs.map(x=>o(x[0],x[1],K)).join('')}</select></label></div>`)+`<div class="body"><div class="in">
   <div class="tabs">${[['due','Wiederholen',nR?'heute '+nR:'nichts fällig'],['new','Neue lernen',nN?'heute noch '+nN:nD?nD+' heute geschafft':'heute keine nötig'],['hard','Schwierige',ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.b===0).length,0)+' nicht gewusst'],['all','Alle, gemischt',sum(ids,s=>CARD[s].length)+' insgesamt']].map(x=>`<button data-tab="${x[0]}" aria-pressed="${M===x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join('')}</div>
-  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='new'&&S!=='today'?`Tagesziel ${Math.min(nD,goal(S))} von ${goal(S)}<br>${Q.length} neue übrig`:`noch ${Q.length}<br>${{due:'Wiederholen',new:'Neue Karten',hard:'Schwierige',all:'Alle'}[M]}`}</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]?`<textarea id="try" aria-label="Deine Lösung" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea>`:''}${open?`<div class="a">${c[6]}</div>`:''}`:endText(ids,nN)}</div></section>
+  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='new'&&S!=='today'?`Tagesziel ${Math.min(nD,goal(S))} von ${goal(S)}<br>${Q.length} neue übrig`:`noch ${Q.length}<br>${{due:'Wiederholen',new:'Neue Karten',hard:'Schwierige',all:'Alle'}[M]}`}</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]&&c[1]==='itP'?editor():''}${open?`<div class="a">${c[6]}</div>`:''}`:endText(ids,nN)}</div></section>
   <div class="act">${c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':'<button id="show" class="main">Antwort zeigen</button>':M==='due'&&nN?`<button class="main wide" data-tab="new">Weiter mit ${nN===1?'1 neuer Karte':nN+' neuen Karten'}</button>`:M==='new'&&nR?`<button class="main wide" data-tab="due">Weiter mit ${nR===1?'1 Wiederholung':nR+' Wiederholungen'}</button>`:''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
   <h2>Alle Karten durchsuchen</h2><input id="find" type="search" style="width:100%" placeholder="Suchen, z. B. append oder Steiner" aria-label="Alle Karten durchsuchen" value="${esc(find)}"><div class="list" id="list">${hits()}</div></div></div>`}
 function endText(ids,nN){const t1=day(1),m=ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.d===t1).length,0),mo=m?`<p>Morgen kommen ${kn(m)} zur Wiederholung.</p>`:'';
@@ -120,9 +120,38 @@ function hits(){const f=find.trim().toLowerCase();if(f.length<2)return'';const r
   return r.length?`<p style="margin:12px 0">${r.length} Treffer${r.length>60?', die ersten 60 stehen hier':''}</p>`+r.slice(0,60).map(c=>`<details><summary>${c[4]}</summary><p>${stack(c[1])[1]}, ${esc(c[3])}</p>${c[5]}${c[6]}</details>`).join(''):'<p style="margin:12px 0">Keine Karte gefunden.</p>'}
 function rate(y){const c=Q[0];if(!c||!open)return;const o=P(c),t=day();last={c,o,Q:[...Q]};
   const early=o&&o.d>t&&y,b=y?Math.min((o?.b??0)+(early?0:1),4):0;
-  Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';
+  Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';res=null;
   put(ck(c[1]),c[0],{b,d:early?o.d:y?day(GAP[b-1]):day(1),f:o?.f||t});draw(1)}
-function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;put(ck(c[1]),c[0],o?{b:o.b,d:o.d,f:o.f}:{x:1});draw(1)}
+function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;tried='';res=null;put(ck(c[1]),c[0],o?{b:o.b,d:o.d,f:o.f}:{x:1});draw(1)}
+
+/* Python-Editor: Farben wie in IDLE, Ausführen im Hintergrund */
+const KW=/^(False|None|True|and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
+const BI=/^(abs|all|any|bool|dict|enumerate|float|input|int|isinstance|len|list|max|min|open|print|range|reversed|round|set|sorted|str|sum|tuple|type|zip|[A-Z]\w*Error|Exception)$/;
+function color(t){let def=false;return t.replace(/(#[^\n]*)|("{3}[\s\S]*?(?:"{3}|$)|'{3}[\s\S]*?(?:'{3}|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_\u00c0-\u024f]\w*)|([\s\S])/g,(m,c,q,n,w)=>{
+  if(c)return`<i class="c">${esc(c)}</i>`;if(q)return`<i class="q2">${esc(q)}</i>`;if(n)return`<i class="n">${n}</i>`;
+  if(w){if(def){def=false;return`<i class="d">${w}</i>`}if(w==='def'||w==='class')def=true;return KW.test(w)?`<i class="k">${w}</i>`:BI.test(w)?`<i class="b">${w}</i>`:w}return esc(m)})}
+let res=null,W=null,wReady=false,running=false,limit;
+const editor=()=>`<div class="ed"><pre class="ln" id="ln" aria-hidden="true"></pre><div class="ew"><pre id="hl" aria-hidden="true"></pre><textarea id="try" aria-label="Dein Python-Code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea></div></div>
+  <div class="run"><button id="run" class="main">Ausführen</button><button id="in">Einrücken</button><button id="ou">Ausrücken</button></div><div id="res" role="status">${resHtml()}</div>`;
+function paint(){const e=$('try');if(!e)return;const n=Math.max(8,e.value.split('\n').length);$('hl').innerHTML=color(e.value)+'\n';$('ln').textContent=Array.from({length:n},(_,i)=>i+1).join('\n');e.style.height=n*24+24+'px';$('hl').style.transform=`translateX(${-e.scrollLeft}px)`}
+const HELP={SyntaxError:'Python versteht die Zeile nicht. Oft fehlt ein Doppelpunkt, eine Klammer oder ein Anführungszeichen, manchmal in der Zeile davor.',IndentationError:'Die Einrückung stimmt nicht. Nach einem Doppelpunkt musst du einrücken, gleiche Blöcke stehen gleich weit rechts.',TabError:'Tabs und Leerzeichen sind gemischt.',NameError:'Diesen Namen kennt Python nicht. Vertippt, noch nicht angelegt oder Anführungszeichen vergessen?',TypeError:'Der Typ passt nicht, oder die Anzahl der Werte beim Aufruf stimmt nicht.',ValueError:'Der Wert lässt sich so nicht verwenden, z. B. int("abc").',IndexError:'Diesen Index gibt es nicht. Gezählt wird ab 0.',KeyError:'Diesen Key gibt es im Dictionary nicht.',AttributeError:'Diese Methode hat der Wert nicht.',ZeroDivisionError:'Du teilst durch 0.',RecursionError:'Die Funktion ruft sich endlos selbst auf.',UnboundLocalError:'Die Variable wird in der Funktion benutzt, bevor sie dort einen Wert hat.'};
+function resHtml(){if(!res)return'';const{o,m,e}=res;
+  return(o?`<p class="lb2">Ausgabe</p><pre class="out">${esc(o)}</pre>`:'')+(e?`<div class="err"><b>${e[2]?'Zeile '+e[2]+': ':''}${esc(e[0])}</b><p>${esc(e[1])}</p>${HELP[e[0]]?`<p>${HELP[e[0]]}</p>`:''}</div>`:'')+(m?`<p class="msg">${m}</p>`:'')}
+function show(){const el=$('res');if(el)el.innerHTML=resHtml();const b=$('run');if(b){b.textContent=running?'Stopp':'Ausführen'}}
+function halt(m){clearTimeout(limit);W?.terminate();W=null;wReady=false;running=false;res={...res,m};show()}
+function run(){if(running)return halt('Angehalten.');const code=$('try').value;if(!code.trim()){res={m:'Schreib zuerst etwas in das Feld.'};return show()}
+  running=true;res={o:'',m:wReady?'':'Python wird geladen. Beim ersten Mal dauert das etwas.'};show();
+  if(!W){W=new Worker('py/worker.js');W.onerror=()=>halt('Python konnte nicht geladen werden. Prüfe dein Internet und versuch es noch einmal.')}
+  W.onmessage=({data:d})=>{if(d.ready)wReady=true;else if(d.fail)halt('Python konnte nicht geladen werden. Prüfe dein Internet und versuch es noch einmal.');
+    else if(d.start){res.m='';show();limit=setTimeout(()=>halt('Nach 5 Sekunden gestoppt. Wahrscheinlich eine Endlosschleife: Ändert sich in deiner while-Schleife etwas?'),5000)}
+    else if(d.out){if(res.o.length<20000){res.o+=d.out;if(!show.q){show.q=1;setTimeout(()=>{show.q=0;show()},60)}}}
+    else if(d.done){clearTimeout(limit);running=false;res.e=d.err;if(!res.o&&!d.err)res.m='Läuft ohne Fehler, gibt aber nichts aus. Ruf deine Funktion mit print(...) auf.';show()}};
+  W.postMessage(code)}
+function ins(t){const e=$('try');e.focus();if(!document.execCommand('insertText',false,t)){e.setRangeText(t,e.selectionStart,e.selectionEnd,'end');e.dispatchEvent(new Event('input',{bubbles:true}))}}
+function shift(back){const e=$('try'),v=e.value,a=v.lastIndexOf('\n',e.selectionStart-1)+1,s=e.selectionStart,z=e.selectionEnd;let b=v.indexOf('\n',z>s&&v[z-1]==='\n'?z-1:z);if(b<0)b=v.length;
+  const L0=v.slice(a,b).split('\n'),N=L0.map(l=>back?l.replace(/^ {1,4}/,''):'    '+l),t=N.join('\n');e.focus();e.setSelectionRange(a,b);
+  if(t!==v.slice(a,b)){if(t)ins(t);else{e.setRangeText('',a,b,'end');e.dispatchEvent(new Event('input',{bubbles:true}))}}const d0=N[0].length-L0[0].length;e.setSelectionRange(Math.max(a,s+d0),Math.max(a,z+t.length-(b-a)))}
+const tint=()=>view.querySelectorAll('.card pre:not(.out):not(#hl):not(#ln),.list pre:not(.out)').forEach(p=>{if(!p.dataset.c){p.dataset.c=1;p.innerHTML=color(p.textContent)}});
 
 /* Fächer und Unterlagen */
 const isF=(id,k)=>{const f=get('files',id);return f&&f.k===k};
@@ -157,6 +186,7 @@ function stand(){const all=DB.CARDS.filter(sit).length,b=DB.PLAN.filter(p=>p[2])
 const V={heute,plan,karten,faecher,stand};let page='heute',drawn=day();
 function draw(stay){view.innerHTML=V[page]();document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   if(page==='faecher'){drawFiles()}
+  tint();paint();if(running)show();
   if(stay){const s=document.querySelector('.sheet');if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:'start'})}}
 function route(){const p=location.hash.slice(1);page=V[p]?p:'heute';draw();scrollTo(0,0)}
 view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(!b)return;
@@ -164,6 +194,7 @@ view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(
   else if(b.dataset.s){S=b.dataset.s;M='';K='*';Q=null}
   else if(b.dataset.tab){M=b.dataset.tab;Q=null;draw(1)}
   else if(b.id==='show'){tried=$('try')?.value||'';open=true;draw(1);$('yes').focus({preventScroll:true})}
+  else if(b.id==='run')run();else if(b.id==='in')shift();else if(b.id==='ou')shift(1);
   else if(b.id==='yes')rate(true);else if(b.id==='no')rate(false);else if(b.id==='undo')undo();
   else if(b.dataset.d||b.dataset.w!==undefined){const w=+b.dataset.w,y=scrollY;sel=b.dataset.d||(w?plus(sel,w):day());draw();scrollTo(0,y);const f=b.dataset.d?`[data-d="${sel}"]`:`[data-w="${w}"]`;view.querySelector(f)?.focus({preventScroll:true});
     if(b.dataset.d){const g=$('tag');if(g.getBoundingClientRect().top>innerHeight-160)g.scrollIntoView({block:'center'})}}
@@ -177,8 +208,16 @@ view.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   else if(d.u){upload(d.u,[...t.files]);t.value=''}
   else if(t.id==='pf'){filt=t.value;draw()}
   else if(t.id==='cs'){S=t.value;K='*';M='';Q=null;draw()}else if(t.id==='cd'){K=t.value;Q=null;draw()}});
-view.addEventListener('input',e=>{const t=e.target;if(t.id==='find'){find=t.value;$('list').innerHTML=hits()}else if(t.dataset.n)put('notes',t.dataset.n,{v:t.value})});
-view.addEventListener('keydown',e=>{if(e.target.id==='try'&&e.key==='Tab'&&!e.shiftKey){e.preventDefault();e.target.setRangeText('    ',e.target.selectionStart,e.target.selectionEnd,'end')}});
+view.addEventListener('input',e=>{const t=e.target;if(t.id==='try'){if(/[„“”‚‘’]/.test(t.value)){const a=t.selectionStart;t.value=t.value.replace(/[„“”]/g,'"').replace(/[‚‘’]/g,"'");t.setSelectionRange(a,a)}tried=t.value;paint()}
+  else if(t.id==='find'){find=t.value;$('list').innerHTML=hits();tint()}else if(t.dataset.n)put('notes',t.dataset.n,{v:t.value})});
+view.addEventListener('keydown',e=>{const t=e.target;if(t.id!=='try')return;
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!running)run()}
+  else if(e.key==='Tab'){e.preventDefault();if(e.shiftKey)shift(1);else if(t.selectionStart!==t.selectionEnd)shift();else ins('    ')}
+  else if(e.key==='Escape')t.blur();
+  else if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const l=t.value.slice(t.value.lastIndexOf('\n',t.selectionStart-1)+1,t.selectionStart);
+    const w=l.match(/^ */)[0],x=/:\s*(#.*)?$/.test(l)?w+'    ':/^\s*(return|break|pass|continue)\b/.test(l)?w.slice(4):w;ins('\n'+x)}
+  else if(e.key==='Backspace'&&t.selectionStart===t.selectionEnd){const a=t.selectionStart,l=t.value.slice(t.value.lastIndexOf('\n',a-1)+1,a);if(l&&/^ +$/.test(l)&&l.length%4===0){e.preventDefault();t.setSelectionRange(a-4,a);if(!document.execCommand('delete')){t.setRangeText('',a-4,a,'end');t.dispatchEvent(new Event('input',{bubbles:true}))}}}});
+view.addEventListener('scroll',e=>{if(e.target.id==='try')$('hl').style.transform=`translateX(${-e.target.scrollLeft}px)`},true);
 addEventListener('hashchange',()=>DB&&route());
 document.addEventListener('visibilitychange',()=>{if(!DB)return;if(document.hidden){if(dirty.size)sync();return}if(drawn!==day()){drawn=day();sel=drawn;Q=null;last=null;draw()}sync(true);fresh()});
 addEventListener('online',()=>DB&&sync(true));
