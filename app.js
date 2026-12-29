@@ -112,7 +112,7 @@ function plan(){
 /* Karten */
 const stack=id=>DB.STACKS.find(s=>s[0]===id),ck=s=>'c-'+s,P=c=>get(ck(c[1]),c[0]);
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-let back=null,S='today',M='',K='*',Q=null,open=false,last=null,find='',tried='';
+let ord=null,pick=null,hn=0,back=null,S='today',M='',K='*',Q=null,open=false,last=null,find='',tried='';
 /* Wiederholen: alles, was heute fällig ist. Neu: Tagesziel = offene Karten / verbleibende Kartentage bis 5 Tage vor der Prüfung */
 const daily=()=>DB.DAILY[day()]?.[0]||[],exOf=s=>EXAM.find(p=>p[3]===stack(s)[2])[1];
 const live=()=>DB.STACKS.map(s=>s[0]).filter(s=>exOf(s)>=day());
@@ -126,10 +126,10 @@ const need=s=>Math.min(fresh_(s).length,Math.max(0,goal(s)-done(s)));
 const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0),kn=n=>n+(n===1?' Karte':' Karten');
 const pickM=()=>{const i=stacks();M=rev(i).length?'due':'new'};
 function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||x[2]===K);
-  Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rev(ids).filter(inK)):S==='today'?ids.flatMap(s=>fresh_(s).slice(0,need(s))):c.filter(x=>!P(x));open=false;tried='';res=null}
+  Q=M==='all'?(shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rev(ids).filter(inK)):S==='today'?ids.flatMap(s=>fresh_(s).slice(0,need(s))):c.filter(x=>!P(x));open=false;tried='';res=null;ord=null;pick=null;hn=0}
 const sit=c=>P(c)?.b>=2;
 function karten(){
-  if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null;if(back){const i=Q.findIndex(x=>x[0]===back.c);if(i>=0){Q.unshift(...Q.splice(i,1));open=!!back.o}back=null}}
+  if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null;if(back){const i=Q.findIndex(x=>x[0]===back.c);if(i>=0){Q.unshift(...Q.splice(i,1));open=!!back.o&&Q[0][8]?.k!=='mc'}back=null}}
   try{localStorage.setItem('lern-wahl',JSON.stringify({S,M,K,c:Q[0]?.[0],o:open,d:day()}))}catch{}
   if(Q[0]&&!tried)tried=drafts()[Q[0][0]]||'';
   const c=Q[0],ids=stacks(),o=(v,n,s)=>`<option value="${v}"${v===s?' selected':''}>${n}</option>`;
@@ -138,8 +138,8 @@ function karten(){
   const chName=c&&DB.CHAPTERS[c[1]].find(x=>x[0]===c[2])[1];
   return top('Karteikarten','',`<div class="ctl" style="margin-top:14px"><label>Stapel<select id="cs">${live().length?o('today','Alles für heute',S):''}${DB.STACKS.map(s=>o(s[0],s[1],S)).join('')}</select></label><label>Kapitel<select id="cd"${chs.length?'':' disabled'}>${o('*','Alle Kapitel',K)+chs.map(x=>o(x[0],x[1],K)).join('')}</select></label></div>`)+`<div class="body"><div class="in">
   <div class="tabs">${[['due','Wiederholen',nR?'heute '+nR:'nichts fällig'],['new','Neue lernen',nN?'heute noch '+nN:nD?nD+' heute geschafft':'heute keine nötig'],['hard','Schwierige',ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.b===0).length,0)+' nicht gewusst'],['all','Alle, gemischt',sum(ids,s=>CARD[s].length)+' insgesamt']].map(x=>`<button data-tab="${x[0]}" aria-pressed="${M===x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join('')}</div>
-  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='new'&&S!=='today'?`Tagesziel ${Math.min(nD,goal(S))} von ${goal(S)}<br>${Q.length} neue übrig`:`noch ${Q.length}<br>${{due:'Wiederholen',new:'Neue Karten',hard:'Schwierige',all:'Alle'}[M]}`}</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]&&c[1]==='itP'?editor():''}${open?`<div class="a">${c[6]}</div>`:''}`:endText(ids,nN)}</div></section>
-  <div class="act">${c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':'<button id="show" class="main">Antwort zeigen</button>':M==='due'&&nN?`<button class="main wide" data-tab="new">Weiter mit ${nN===1?'1 neuer Karte':nN+' neuen Karten'}</button>`:M==='new'&&nR?`<button class="main wide" data-tab="due">Weiter mit ${nR===1?'1 Wiederholung':nR+' Wiederholungen'}</button>`:''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
+  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='new'&&S!=='today'?`Tagesziel ${Math.min(nD,goal(S))} von ${goal(S)}<br>${Q.length} neue übrig`:`noch ${Q.length}<br>${{due:'Wiederholen',new:'Neue Karten',hard:'Schwierige',all:'Alle'}[M]}`}</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[8]?.k==='mc'?choices(c):c[8]?.k==='code'?tests(c)+editor(c):c[7]&&c[1]==='itP'?editor(c):''}${open&&c[8]?.k!=='mc'?`<div class="a">${c[8]?'<p class="lb2">Eine mögliche Lösung</p>':''}${c[6]}</div>`:''}`:endText(ids,nN)}</div></section>
+  <div class="act">${c&&c[8]?.k==='mc'?open?'<button id="next" class="main wide">Weiter</button>':'<button id="dk" class="wide">Weiß ich nicht</button>':c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':`<button id="show" class="${c[8]?'':'main'}">${c[8]?'Lösung zeigen':'Antwort zeigen'}</button>`:M==='due'&&nN?`<button class="main wide" data-tab="new">Weiter mit ${nN===1?'1 neuer Karte':nN+' neuen Karten'}</button>`:M==='new'&&nR?`<button class="main wide" data-tab="due">Weiter mit ${nR===1?'1 Wiederholung':nR+' Wiederholungen'}</button>`:''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
   <h2>Alle Karten durchsuchen</h2><input id="find" type="search" style="width:100%" placeholder="Suchen, z. B. append oder Steiner" aria-label="Alle Karten durchsuchen" value="${esc(find)}"><div class="list" id="list">${hits()}</div></div></div>`}
 function endText(ids,nN){const t1=day(1),m=ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.d===t1).length,0),mo=m?`<p>Morgen kommen ${kn(m)} zur Wiederholung.</p>`:'';
   return M==='due'?`<p class="q">${nN?'Keine Wiederholungen mehr für heute.':'Alles geschafft für heute.'}</p>${mo}`:M==='new'?`<p class="q">${S==='today'?'Keine neuen Karten mehr für heute.':'Hier gibt es keine neuen Karten mehr.'}</p>${S==='today'?'<p>Willst du mehr lernen, wähl oben einen einzelnen Stapel.</p>':''}${mo}`:`<p class="q">${M==='hard'?'Hier gibt es keine schwierigen Karten.':'Einmal durch.'}</p>`}
@@ -148,9 +148,9 @@ function hits(){const f=find.trim().toLowerCase();if(f.length<2)return'';const r
   return r.length?`<p style="margin:12px 0">${r.length} Treffer${r.length>60?', die ersten 60 stehen hier':''}</p>`+r.slice(0,60).map(c=>`<details><summary>${c[4]}</summary><p>${stack(c[1])[1]}, ${esc(c[3])}</p>${c[5]}${c[6]}</details>`).join(''):'<p style="margin:12px 0">Keine Karte gefunden.</p>'}
 function rate(y){const c=Q[0];if(!c||!open)return;const o=P(c),t=day();last={c,o,Q:[...Q]};
   const early=o&&o.d>t&&y,b=y?Math.min((o?.b??0)+(early?0:1),4):0;
-  draft(c[0],'');Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';res=null;
+  draft(c[0],'');Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';res=null;ord=null;pick=null;hn=0;
   put(ck(c[1]),c[0],{b,d:early?o.d:y?day(GAP[b-1]):day(1),f:o?.f||t});draw(1)}
-function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;tried='';res=null;put(ck(c[1]),c[0],o?{b:o.b,d:o.d,f:o.f}:{x:1});draw(1)}
+function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;tried='';res=null;ord=null;pick=null;hn=0;put(ck(c[1]),c[0],o?{b:o.b,d:o.d,f:o.f}:{x:1});draw(1)}
 
 /* Python-Editor: Farben: Befehle lila, Parameter orange, Ausführen im Hintergrund */
 const KW=/^(False|None|True|and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
@@ -166,27 +166,35 @@ function color(t){let def=false,line=0;const pa=params(t);return t.replace(/(#[^
 const drafts=()=>{try{return JSON.parse(localStorage.getItem('lern-code'))||{}}catch{return{}}};
 function draft(id,t){const d=drafts();if(t)d[id]=t;else delete d[id];try{localStorage.setItem('lern-code',JSON.stringify(d))}catch{}}
 let res=null,W=null,wReady=false,running=false,limit;
-const editor=()=>`<div class="ed"><pre class="ln" id="ln" aria-hidden="true"></pre><div class="ew"><pre id="hl" aria-hidden="true"></pre><textarea id="try" aria-label="Dein Python-Code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea></div></div>
-  <div class="run"><button id="run" class="main">Ausführen</button><button id="in">Einrücken</button><button id="ou">Ausrücken</button></div><div id="res" role="status">${resHtml()}</div>`;
+/* Aufgaben: c[8] = {k:'code',s:Gerüst,t:[[vorher,Test,Ergebnis]],h:[Tipps]} oder {k:'mc',o:[[Text,richtig,Erklärung]]} */
+const tests=c=>`<div class="tw"><table class="dt tst"><tr><th>Test</th><th>Ergebnis</th></tr>${c[8].t.map(t=>`<tr><td><pre>${esc((t[0]?t[0]+'\n':'')+t[1])}</pre></td><td><pre class="out">${esc(t[2])}</pre></td></tr>`).join('')}</table></div>`;
+function choices(c){ord??=shuf(c[8].o.map((_,i)=>i));return `<div class="ops">${ord.map((i,n)=>{const o=c[8].o[i],m=pick===null?'':o[1]?' ok':pick===i?' bad':'';
+  return `<button class="op${m}" data-op="${i}"${pick===null?'':' disabled'}><b>${'abcd'[n]}</b><div>${o[0]}${pick===null?'':`<p class="ex2">${o[1]?'Richtig. ':pick===i?'Falsch. ':''}${o[2]}</p>`}</div></button>`}).join('')}</div>`}
+const tips=c=>c[8]?.h?.length?`<div class="tips">${c[8].h.slice(0,hn).map((h,i)=>`<p><b>Tipp ${i+1}:</b> ${h}</p>`).join('')}${hn<c[8].h.length?`<button id="tip" class="link">${hn?'Noch ein Tipp':'Tipp zeigen'} (${hn} von ${c[8].h.length})</button>`:''}</div>`:'';
+const editor=c=>`<div class="ed"><pre class="ln" id="ln" aria-hidden="true"></pre><div class="ew"><pre id="hl" aria-hidden="true"></pre><textarea id="try" aria-label="Dein Python-Code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="Schreib deinen Code hier">${esc(tried||c[8]?.s||'')}</textarea></div></div>
+  <div class="run">${c[8]?'<button id="chk" class="main">Prüfen</button><button id="run">Ausführen</button>':'<button id="run" class="main">Ausführen</button>'}<button id="in">Einrücken</button><button id="ou">Ausrücken</button>${c[8]?'<button id="rst">Zurücksetzen</button>':''}</div><div id="res" role="status">${resHtml()}</div>${tips(c)}`;
 function paint(){const e=$('try');if(!e)return;const n=Math.max(8,e.value.split('\n').length);$('hl').innerHTML=color(e.value)+'\n';$('ln').textContent=Array.from({length:n},(_,i)=>i+1).join('\n');e.style.height=n*24+24+'px';$('hl').style.transform=`translateX(${-e.scrollLeft}px)`}
 const HELP={SyntaxError:'Python versteht die Zeile nicht. Oft fehlt ein Doppelpunkt, eine Klammer oder ein Anführungszeichen, manchmal in der Zeile davor.',IndentationError:'Die Einrückung stimmt nicht. Nach einem Doppelpunkt musst du einrücken, gleiche Blöcke stehen gleich weit rechts.',TabError:'Tabs und Leerzeichen sind gemischt.',NameError:'Diesen Namen kennt Python nicht. Vertippt, noch nicht angelegt oder Anführungszeichen vergessen?',TypeError:'Der Typ passt nicht, oder die Anzahl der Werte beim Aufruf stimmt nicht.',ValueError:'Der Wert lässt sich so nicht verwenden, z. B. int("abc").',IndexError:'Diesen Index gibt es nicht. Gezählt wird ab 0.',KeyError:'Diesen Key gibt es im Dictionary nicht.',AttributeError:'Diese Methode hat der Wert nicht.',ZeroDivisionError:'Du teilst durch 0.',RecursionError:'Die Funktion ruft sich endlos selbst auf.',UnboundLocalError:'Die Variable wird in der Funktion benutzt, bevor sie dort einen Wert hat.'};
-function resHtml(){if(!res)return'';const{o,m,e}=res;
-  return(o?`<p class="lb2">Ausgabe</p><pre class="out">${esc(o)}</pre>`:'')+(e?`<div class="err"><b>${e[2]?'Zeile '+e[2]+': ':''}${esc(e[0])}</b><p>${esc(e[1])}</p>${HELP[e[0]]?`<p>${HELP[e[0]]}</p>`:''}</div>`:'')+(m?`<p class="msg">${m}</p>`:'')}
-function show(){const el=$('res');if(el)el.innerHTML=resHtml();const b=$('run');if(b){b.textContent=running?'Stopp':'Ausführen'}}
+const errHtml=e=>`<div class="err"><b>${e[2]?'Zeile '+e[2]+': ':''}${esc(e[0])}</b><p>${esc(e[1])}</p>${HELP[e[0]]?`<p>${HELP[e[0]]}</p>`:''}</div>`;
+function resHtml(){if(!res)return'';const{o,m,e,t}=res;
+  if(t){const n=t.filter(x=>x[0]).length,T=Q[0]?.[8]?.t||[];
+    return `<p class="sum ${n===t.length?'good':'bad'}">${n===t.length?'Alle '+n+' Tests bestanden':n+' von '+t.length+' Tests bestanden'}</p>${t.map((x,i)=>x[0]?`<p class="ts good">Test ${i+1}: bestanden</p>`:`<div class="ts bad"><p>Test ${i+1}: noch falsch</p><pre>${esc((T[i][0]?T[i][0]+'\n':'')+T[i][1])}</pre>${x[2]?errHtml(x[2]):`<div class="two2"><div><p class="lb2">Erwartet</p><pre class="out">${esc(T[i][2])}</pre></div><div><p class="lb2">Dein Ergebnis</p><pre class="out">${esc(x[1]||'(keine Ausgabe)')}</pre></div></div>${/^None$/m.test(x[1])&&!/^None$/m.test(T[i][2])?'<p>None heißt oft: Es fehlt ein return.</p>':''}`}</div>`).join('')}${res.own?'<p class="msg">Dein Code hat ein eigenes print. In Moodle würde das mitgezählt, lösch es vor dem Abgeben.</p>':''}`}
+  return(o?`<p class="lb2">Ausgabe</p><pre class="out">${esc(o)}</pre>`:'')+(e?errHtml(e):'')+(m?`<p class="msg">${m}</p>`:'')}
+function show(){const el=$('res');if(el)el.innerHTML=resHtml();const b=$('run');if(b){b.textContent=running?'Stopp':'Ausführen'}const k=$('chk');if(k)k.disabled=running;tint()}
 function halt(m){clearTimeout(limit);W?.terminate();W=null;wReady=false;running=false;res={...res,m};show()}
-function run(){if(running)return halt('Angehalten.');const code=$('try').value;if(!code.trim()){res={m:'Schreib zuerst etwas in das Feld.'};return show()}
-  running=true;res={o:'',m:wReady?'':'Python wird geladen. Beim ersten Mal dauert das etwas.'};show();
+function run(chk){if(running)return halt('Angehalten.');const code=$('try').value;if(!code.trim()){res={m:'Schreib zuerst etwas in das Feld.'};return show()}
+  const id=Q[0][0],T=chk===true?Q[0][8].t:null;running=true;res={o:'',m:wReady?'':'Python wird geladen. Beim ersten Mal dauert das etwas.'};show();
   if(!W){W=new Worker('py/worker.js');W.onerror=()=>halt('Python konnte nicht geladen werden. Prüfe dein Internet und versuch es noch einmal.')}
   W.onmessage=({data:d})=>{if(d.ready)wReady=true;else if(d.fail)halt('Python konnte nicht geladen werden. Prüfe dein Internet und versuch es noch einmal.');
     else if(d.start){res.m='';show();limit=setTimeout(()=>halt('Nach 5 Sekunden gestoppt. Wahrscheinlich eine Endlosschleife: Ändert sich in deiner while-Schleife etwas?'),5000)}
     else if(d.out){if(res.o.length<20000){res.o+=d.out;if(!show.q){show.q=1;setTimeout(()=>{show.q=0;show()},60)}}}
-    else if(d.done){clearTimeout(limit);running=false;res.e=d.err;if(!res.o&&!d.err)res.m='Läuft ohne Fehler, gibt aber nichts aus. Ruf deine Funktion mit print(...) auf.';show()}};
-  W.postMessage(code)}
+    else if(d.done){clearTimeout(limit);running=false;if(d.tests){res={t:d.tests,own:d.own};if(d.tests.every(x=>x[0])&&!open&&page==='karten'&&Q?.[0]?.[0]===id){open=true;const y=scrollY;draw();scrollTo(0,y);return}return show()}res.e=d.err;if(!res.o&&!d.err)res.m='Läuft ohne Fehler, gibt aber nichts aus. Ruf deine Funktion mit print(...) auf.';show()}};
+  W.postMessage({code,tests:T})}
 function ins(t){const e=$('try');e.focus();if(!document.execCommand('insertText',false,t)){e.setRangeText(t,e.selectionStart,e.selectionEnd,'end');e.dispatchEvent(new Event('input',{bubbles:true}))}}
 function shift(back){const e=$('try'),v=e.value,a=v.lastIndexOf('\n',e.selectionStart-1)+1,s=e.selectionStart,z=e.selectionEnd;let b=v.indexOf('\n',z>s&&v[z-1]==='\n'?z-1:z);if(b<0)b=v.length;
   const L0=v.slice(a,b).split('\n'),N=L0.map(l=>back?l.replace(/^ {1,4}/,''):'    '+l),t=N.join('\n');e.focus();e.setSelectionRange(a,b);
   if(t!==v.slice(a,b)){if(t)ins(t);else{e.setRangeText('',a,b,'end');e.dispatchEvent(new Event('input',{bubbles:true}))}}const d0=N[0].length-L0[0].length;e.setSelectionRange(Math.max(a,s+d0),Math.max(a,z+t.length-(b-a)))}
-const tint=()=>view.querySelectorAll('.card pre:not(.out):not(#hl):not(#ln),.list pre:not(.out)').forEach(p=>{if(!p.dataset.c){p.dataset.c=1;p.innerHTML=color(p.textContent)}});
+const tint=()=>view.querySelectorAll('.card pre:not(.out):not(#hl):not(#ln):not([data-c]),.list pre:not(.out)').forEach(p=>{if(!p.dataset.c){p.dataset.c=1;p.innerHTML=color(p.textContent)}});
 
 /* Fächer und Unterlagen */
 const isF=(id,k)=>{const f=get('files',id);return f&&f.k===k};
@@ -231,6 +239,12 @@ view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(
   else if(b.dataset.s){S=b.dataset.s;M='';K='*';Q=null}
   else if(b.dataset.tab){M=b.dataset.tab;Q=null;draw(1)}
   else if(b.id==='show'){tried=$('try')?.value||'';open=true;draw(1);$('yes').focus({preventScroll:true})}
+  else if(b.dataset.op!==undefined){if(pick===null){pick=+b.dataset.op;open=true;const y=scrollY;draw();scrollTo(0,y);$('next')?.focus({preventScroll:true})}}
+  else if(b.id==='dk'){pick=-1;open=true;draw()}
+  else if(b.id==='next')rate(!!Q[0][8].o[pick]?.[1]);
+  else if(b.id==='chk')run(true);
+  else if(b.id==='tip'){hn++;tried=$('try')?.value||'';const y=scrollY;draw();scrollTo(0,y)}
+  else if(b.id==='rst'){if(running)halt('');tried='';res=null;draft(Q[0][0],'');draw()}
   else if(b.id==='run')run();else if(b.id==='in')shift();else if(b.id==='ou')shift(1);
   else if(b.id==='yes')rate(true);else if(b.id==='no')rate(false);else if(b.id==='undo')undo();
   else if(b.dataset.d||b.dataset.w!==undefined){const w=+b.dataset.w,y=scrollY;sel=b.dataset.d||(w?plus(sel,w):day());draw();scrollTo(0,y);const f=b.dataset.d?`[data-d="${sel}"]`:`[data-w="${w}"]`;view.querySelector(f)?.focus({preventScroll:true});
