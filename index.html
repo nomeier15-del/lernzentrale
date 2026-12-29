@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Lernen">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
-<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="app.css?v=24">
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="app.css?v=25">
 </head><body>
 <section id="login" hidden>
   <form id="lf"><h1>Lernzentrale</h1><p>Füge deinen Zugangsschlüssel ein. Danach bleibst du auf diesem Gerät angemeldet.</p>
@@ -19,8 +19,9 @@
   <nav aria-label="Bereiche"><a href="#heute">Heute</a><a href="#lernen">Lernen</a><a href="#plan">Plan</a><a href="#karten">Karten</a><a href="#faecher">Fächer</a><a href="#stand">Stand</a></nav>
   <button id="neu" class="main" hidden>Neue Version da. Hier tippen zum Aktualisieren</button>
   <div id="tbar" hidden></div>
+  <form id="talk" hidden autocomplete="off"><div class="tkr"><label for="tki">Was soll ich ändern?</label><input id="tki" maxlength="1000" enterkeyhint="send" placeholder="z. B. TZ von heute auf morgen"><button type="button" id="tkm" aria-label="Diktieren" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="main">Los</button></div><div id="tka" role="status"></div></form>
   <main id="view"></main>
   <footer><span id="sync" role="status"></span><button id="out" class="link">Abmelden</button></footer>
 </div>
-<script src="config.js"></script><script src="app.js?v=24"></script>
+<script src="config.js"></script><script src="app.js?v=25"></script>
 </body></html>
