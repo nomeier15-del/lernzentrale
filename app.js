@@ -88,7 +88,8 @@ const stack=id=>DB.STACKS.find(s=>s[0]===id),ck=s=>'c-'+s,P=c=>get(ck(c[1]),c[0]
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 let S='today',M='due',K='*',Q=null,open=false,last=null,find='',tried='';
 const stacks=()=>S==='today'?(DB.DAILY[day()]?.[0]||[]):[S];
-function due(ids,k='*'){const t=day();return ids.flatMap(s=>{const all=CARD[s],c=all.filter(x=>k==='*'||x[2]===k),n=all.filter(x=>P(x)?.f===t).length;return[...shuf(c.filter(x=>P(x)&&P(x).d<=t)),...c.filter(x=>!P(x)).slice(0,Math.max(0,NEW-n))]})}
+const extra={};
+function due(ids,k='*'){const t=day();return ids.flatMap(s=>{const all=CARD[s],c=all.filter(x=>k==='*'||x[2]===k),n=all.filter(x=>P(x)?.f===t).length;return[...shuf(c.filter(x=>P(x)&&P(x).d<=t)),...c.filter(x=>!P(x)).slice(0,Math.max(0,NEW+(extra[s]||0)-n))]})}
 function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||x[2]===K);
   Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):due(ids,K);open=false;tried=''}
 const sit=c=>P(c)?.b>=2;
@@ -98,8 +99,8 @@ function karten(){
   const chs=S==='today'?[]:DB.CHAPTERS[S];
   const chName=c&&DB.CHAPTERS[c[1]].find(x=>x[0]===c[2])[1];
   return top('Karteikarten','',`<div class="ctl" style="margin-top:14px"><label>Stapel<select id="cs">${DB.DAILY[day()]?o('today','Heute dran: '+DB.DAILY[day()][0].map(s=>stack(s)[1]).join(', '),S):''}${DB.STACKS.map(s=>o(s[0],s[1],S)).join('')}</select></label><label>Lernmodus<select id="cm">${o('due','Heute fällig',M)+o('hard','Nur schwierige',M)+o('all','Alle, gemischt',M)}</select></label><label>Kapitel<select id="cd"${chs.length?'':' disabled'}>${o('*','Alle Kapitel',K)+chs.map(x=>o(x[0],x[1],K)).join('')}</select></label></div>`)+`<div class="body"><div class="in">
-  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='due'?'heute noch '+Q.length:Q.length+' übrig'}<br>${ids.reduce((n,s)=>n+CARD[s].filter(x=>K==='*'||x[2]===K).length,0)} insgesamt</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]?`<textarea id="try" aria-label="Deine Lösung" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea>`:''}${open?`<div class="a">${c[6]}</div>`:''}`:`<p class="q">${M==='hard'?'Hier gibt es keine schwierigen Karten.':'Fertig für heute.'}</p><p>${M==='due'?'Pro Tag kommen höchstens 15 neue Karten je Stapel dazu, morgen geht es weiter. Alle Karten auf einmal siehst du mit „Alle, gemischt“.':'Wähle oben einen anderen Modus oder ein anderes Kapitel.'}</p>`}</div></section>
-  <div class="act">${c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':'<button id="show" class="main">Antwort zeigen</button>':''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
+  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='due'?'heute noch '+Q.length:Q.length+' übrig'}<br>${ids.reduce((n,s)=>n+CARD[s].filter(x=>K==='*'||x[2]===K).length,0)} insgesamt</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]?`<textarea id="try" aria-label="Deine Lösung" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea>`:''}${open?`<div class="a">${c[6]}</div>`:''}`:`<p class="q">${M==='hard'?'Hier gibt es keine schwierigen Karten.':'Fertig für heute.'}</p><p>${M==='due'?'Pro Tag kommen höchstens 15 neue Karten je Stapel dazu, morgen geht es weiter. Du kannst aber auch gleich weitermachen.':'Wähle oben einen anderen Modus oder ein anderes Kapitel.'}</p>`}</div></section>
+  <div class="act">${c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':'<button id="show" class="main">Antwort zeigen</button>':M==='due'&&ids.some(s=>CARD[s].some(x=>!P(x)&&(K==='*'||x[2]===K)))?'<button id="more" class="main" style="grid-column:1/-1">15 weitere neue Karten</button>':''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
   <h2>Alle Karten durchsuchen</h2><input id="find" type="search" style="width:100%" placeholder="Suchen, z. B. append oder Steiner" aria-label="Alle Karten durchsuchen" value="${esc(find)}"><div class="list" id="list">${hits()}</div></div></div>`}
 const plain=h=>h.replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,'');
 function hits(){const f=find.trim().toLowerCase();if(f.length<2)return'';const r=DB.CARDS.filter(c=>plain(c[4]+' '+c[5]+' '+c[6]).toLowerCase().includes(f));
@@ -149,6 +150,7 @@ view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(
   if(b.dataset.today!==undefined){S='today';M='due';K='*';Q=null}
   else if(b.dataset.s){S=b.dataset.s;M='due';K='*';Q=null}
   else if(b.id==='show'){tried=$('try')?.value||'';open=true;draw(1);$('yes').focus({preventScroll:true})}
+  else if(b.id==='more'){const t=day();for(const s of stacks())extra[s]=Math.max(0,CARD[s].filter(x=>P(x)?.f===t).length-NEW)+15;Q=null;draw(1)}
   else if(b.id==='yes')rate(true);else if(b.id==='no')rate(false);else if(b.id==='undo')undo();
   else if(b.dataset.d||b.dataset.w!==undefined){const w=+b.dataset.w,y=scrollY;sel=b.dataset.d||(w?plus(sel,w):day());draw();scrollTo(0,y);const f=b.dataset.d?`[data-d="${sel}"]`:`[data-w="${w}"]`;view.querySelector(f)?.focus({preventScroll:true});
     if(b.dataset.d){const g=$('tag');if(g.getBoundingClientRect().top>innerHeight-160)g.scrollIntoView({block:'center'})}}
