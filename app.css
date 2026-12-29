@@ -102,3 +102,6 @@ select option{background:#141416;color:#fff}
 #cs option,#cd option{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:44px;padding:8px 12px;border-radius:3px;background:none;font-weight:500;white-space:normal}#cs option::checkmark,#cd option::checkmark{display:none}
 #cs option:checked,#cd option:checked{background:#2a0d11}#cs option:is(:hover,:focus-visible),#cd option:is(:hover,:focus-visible){background:#232327;outline:none}}
 .tk{color:#3ecf6a;font-weight:700;font-size:20px;line-height:1;flex:none}
+.dnav{display:flex;align-items:center;gap:10px;margin:0 0 18px}.dnav b{min-width:0;font-size:18px}.dnav button{min-width:48px}.dnav button[aria-label]{font-size:24px;line-height:1;padding:4px 14px 8px}
+.wb{border-top:1px solid var(--rule);padding:4px 0}.wb>summary{cursor:pointer;padding:12px 0;font-weight:600;font-size:19px;line-height:1.35}.wb>summary small{float:right;color:var(--mute);font-weight:400;font-size:16px;margin-left:12px}.wb h4{margin:12px 0 4px;color:var(--mute);font:500 16px Barlow,system-ui,sans-serif}.wb ul{margin:0 0 10px;padding-left:20px}.wb li{margin:5px 0;line-height:1.45}
+.day.ro li{grid-template-columns:52px minmax(0,1fr) auto}

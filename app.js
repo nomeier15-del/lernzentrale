@@ -115,7 +115,7 @@ const dur=m=>m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':''),r5=n=
 function auto(d){const it=[],mat=DB.MAT||{};let run=0,tot=0;
   const brk=(m,t,x)=>{if(it.length&&it.at(-1).k!=='pause')it.push({m,k:'pause',t,x});run=0};
   const add=o=>{if(run>=80||(run&&run+o.m>110)){if(tot>=210){brk(60,'Große Pause','Essen, rausgehen');tot=-999}else brk(15,'Pause')}it.push(o);run+=o.m;tot+=o.m};
-  const n=d===day()?revToday().length:0;
+  const n=d===day()?revToday().length:d>day()&&d<'2027-02-05'?(d<'2027-01-07'?150:90):0;
   if(n)add({m:Math.max(10,Math.min(80,Math.ceil(n/15)*5)),t:'Wiederholen: was heute fällig ist',x:'Erst wiederholen, dann Neues.',l:[['due']]});
   for(const p of DB.PLAN.filter(p=>p[2]&&when(p)===d)){
     const m=mat[p[0]]||{},c=(m.c||[]).map(x=>['c',...x]),a=(m.a||[]).map(x=>['c',...x]),f=(m.p||[]).map(x=>['p',...x]),T=p[2]*60;
@@ -131,7 +131,7 @@ function auto(d){const it=[],mat=DB.MAT||{};let run=0,tot=0;
       o(L4[0],p[4],p[5],f.length?f:c);o(L4[1],'Aufgaben dazu selbst rechnen oder zeichnen',p[5],f.length?f:c);
       if(L4[2])o(L4[2],'Weiter mit den Aufgaben','Fehler sofort in die Notizen unter „Fächer“ schreiben.',f);
       if(L4[3])o(L4[3],c.length?'Karten zum Thema':'Zusammenfassen',c.length?'Erst die neuen, dann die schwierigen.':'Das Wichtigste auf eine halbe Seite schreiben.',c)}}
-  const nn=d===day()?sum(live(),need):0;if(nn)add({m:Math.max(10,Math.min(60,Math.ceil(nn*.15)*5)),t:'Neue Karten für heute',x:'Was du schon in den Blöcken gelernt hast, fällt hier weg.',l:[['neu']]});
+  const nn=d<day()?0:newFor(d).length;if(nn)add({m:Math.max(10,Math.min(60,Math.ceil(nn*.15)*5)),t:'Neue Karten für heute',x:'Was du schon in den Blöcken gelernt hast, fällt hier weg.',l:[['neu']]});
   const x=DB.DAILY[d];if(x?.[1])add({m:15,f:'IT',b:'it-'+d,t:'15 Minuten IT',x:x[1],l:[['c','itP','*','hard'],['c','itA','*']]});
   return it.map((o,i)=>({i:'x'+i,...o}))}
 let autoC={};
@@ -148,12 +148,33 @@ function link(l){
   const[,f,pg,n]=l,u=open_[f];return u?`<a class="mat" href="${u}#page=${pg}" target="_blank" rel="noopener">${esc(n)}<span>öffnen</span></a>`:`<button class="mat" data-o="${esc(f)}" data-pg="${pg}">${esc(n)}<span>PDF</span></button>`}
 let edit=false;
 const redraw=()=>{const y=scrollY;draw();scrollTo(0,y)};
-function lernen(){const d=day(),D=dayPlan(d),T=times(D),cur=D.items.findIndex(o=>!chk(d,o.i)),o=D.items[cur],left=D.items.reduce((n,x)=>n+(x.k==='pause'||chk(d,x.i)?0:x.m),0),on=runT(),my=on?.s&&on.f===o?.f,late=o&&nowM()-T[cur][0]>10,N_=D.items.length;
+/* Genaue Liste je Tag: DB.DET[Block] = {l: durcharbeiten, u: üben, k: danach kannst du} */
+let vd='',wo={};
+const D0='2026-12-29',D9='2027-02-05';
+function newFor(d){const t=day();if(d<t)return[];if(d===t)return live().flatMap(s=>ready(s).slice(0,need(s)));
+  const part=(c,a,b)=>{const f=a<t?t:a;if(d<f||d>b||!c.length)return[];const q=Math.ceil(c.length/left(f,b)),n=q*(left(f,d)-1);return c.slice(n,n+q)};
+  return live().flatMap(s=>kap(s)?DB.CHAPTERS[s].flatMap(([k])=>part(fresh_(s).filter(x=>x[2]===k),...DB.KAP[k])):DB.NEU[s]?part(fresh_(s),...DB.NEU[s]):[])}
+function was(d,now){const B=DB.PLAN.filter(p=>p[2]&&when(p)===d),N=newFor(d),G=[];
+  for(const c of N){const g=G.find(x=>x.k===c[2]);g?g.c.push(c):G.push({k:c[2],s:c[1],c:[c]})}
+  const ul=(h,a)=>a?.length?`<h4>${h}</h4><ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`:'';
+  const op=(k,o)=>(wo[d+k]??o)?' open':'';
+  return`${B.map((p,i)=>{const D=DB.DET?.[p[0]]||{},ok=isDone(p[0]),f=(DB.MAT?.[p[0]]?.a||[]).filter(x=>x[1]!=='*');
+    return`<details class="wb" data-w8="${d+p[0]}"${op(p[0],now?now===p[0]:!i)}><summary><i class="fc s-${p[3]}">${p[3]}</i> ${p[4]}${ok?' <span class="tk">✓</span>':''}<small>${dur(p[2]*60)}</small></summary>
+    ${ul('Durcharbeiten',(D.l||[p[5]]).map(esc))}${ul('Üben',D.u?.map(esc))}${f.map(([s,k])=>{const c=CARD[s].filter(x=>x[2]===k);return ul('IT-Aufgaben, '+DB.CHAPTERS[s].find(x=>x[0]===k)[1],c.map(x=>(x[8]?.k==='mc'?'Quizfrage: ':'')+x[4]+(isNew(x)?'':' <span class="tk">✓</span>')))}).join('')}${ul('Danach kannst du',D.k?.map(esc))}</details>`}).join('')}
+  ${N.length?`<details class="wb" data-w8="${d}neu"${op('neu',0)}><summary>Neue Karten<small>${d===day()?'':'etwa '}${N.length}</small></summary>${G.map(g=>ul(`${stack(g.s)[1]}, ${DB.CHAPTERS[g.s].find(x=>x[0]===g.k)[1]}: ${g.c.length}`,g.c.map(c=>c[4]))).join('')}</details>`:''}`}
+function dnav(d){const b=(t,x,l)=>`<button data-ld="${x}"${x<D0||x>D9?' disabled':''} aria-label="${l}">${t}</button>`;
+  return`<div class="dnav">${b('‹',plus(d,-1),'Vorheriger Tag')}<b>${d===day()?'Heute, ':''}${nice(d)}</b>${b('›',plus(d,1),'Nächster Tag')}${d!==day()?`<button data-ld="${day()}">Heute</button>`:''}</div>`}
+function other(d){const D=dayPlan(d),T=times(D),h=DB.PLAN.filter(p=>p[2]&&when(p)===d).reduce((n,p)=>n+p[2],0),past=d<day();
+  return top('Lernen',h?`${h===1?'1 Stunde':h+' Stunden'} im Plan`:'Keine Blöcke geplant')+`<div class="body"><div class="in">${dnav(d)}${EXAM.filter(p=>p[1]===d).map(p=>block(p)).join('')}
+  ${h||newFor(d).length?`<h2>Das lernst du${past?'':' an dem Tag'}</h2>${was(d)}`:''}
+  ${D.items.length&&!past?`<h2>So könnte der Tag laufen</h2><p>Die genauen Zeiten machen wir morgens zusammen fest.</p><ol class="day ro">${D.items.map((x,i)=>`<li class="${x.k==='pause'?'pz':''}"><time>${hh(T[i][0])}</time><div><h3>${x.f?`<i class="fc s-${x.f}">${x.f}</i> `:''}${esc(x.t)}</h3>${x.l?.some(l=>l[0]==='p'||l[0]==='c')?`<details><summary>Material</summary><div class="mats">${x.l.filter(l=>l[0]==='p'||l[0]==='c').map(link).join('')}</div></details>`:''}</div><span class="h">${dur(x.m)}</span></li>`).join('')}</ol>`:''}</div></div>`}
+function lernen(){if(vd&&vd!==day())return other(vd);const d=day(),D=dayPlan(d),T=times(D),cur=D.items.findIndex(o=>!chk(d,o.i)),o=D.items[cur],left=D.items.reduce((n,x)=>n+(x.k==='pause'||chk(d,x.i)?0:x.m),0),on=runT(),my=on?.s&&on.f===o?.f,late=o&&nowM()-T[cur][0]>10,N_=D.items.length;
   const eb=(e,i,t,off)=>`<button data-e="${e}" data-n="${i}"${off?' disabled':''}>${t}</button>`;
-  return top('Lernen',N_?(o?`Noch ${dur(left)} Lernzeit, fertig gegen ${hh(T.at(-1)[1])} Uhr`:'Alles geschafft für heute.'):'Heute steht nichts im Plan.')+`<div class="body"><div class="in">
+  return top('Lernen',N_?(o?`Noch ${dur(left)} Lernzeit, fertig gegen ${hh(T.at(-1)[1])} Uhr`:'Alles geschafft für heute.'):'Heute steht nichts im Plan.')+`<div class="body"><div class="in">${dnav(d)}
   ${EXAM.filter(p=>p[1]===d).map(p=>block(p)).join('')}
   ${o?`<section class="jetzt"><p>${o.k==='pause'?'Jetzt Pause':'Jetzt dran'}, ${hh(T[cur][0])} bis ${hh(T[cur][1])}${o.f?', '+NAME[o.f]:''}</p><h2>${esc(o.t)}</h2>${o.x?`<p class="tx">${esc(o.x)}</p>`:''}${o.l?.length?`<div class="mats">${o.l.map(link).join('')}</div>`:''}
   <div class="run">${o.k==='pause'?(on?.s?'<button id="lp">Uhr anhalten</button>':''):my?`<span class="live">Uhr läuft <b data-clock="run">${clock(runMs())}</b></span>`:`<button id="ls" class="main">Uhr starten</button>`}<button id="ld"${o.k==='pause'||my?' class="main"':''}>${o.k==='pause'?'Pause vorbei':'Fertig, weiter'}</button>${late?'<button id="la">Zeiten ab jetzt neu rechnen</button>':''}</div></section>`:''}
+  <h2>Das lernst du heute</h2>${was(d,o?.b)}
   <div class="wh dh"><h2>Tagesablauf</h2><button id="lb">${edit?'Fertig bearbeitet':'Ablauf anpassen'}</button></div>
   ${edit?`<div class="ctl"><label for="lt0">Beginn<input id="lt0" type="time" value="${D.s}"></label></div><div class="run"><button id="lq">Pause anhängen</button><button id="lz">Vorschlag wiederherstellen</button></div>`:''}
   <ol class="day">${D.items.map((x,i)=>{const ok=chk(d,x.i);return`<li class="${ok?'done ':''}${i===cur?'cur ':''}${x.k==='pause'?'pz':''}"><time>${hh(T[i][0])}</time><label class="ck"><input type="checkbox" data-l="${esc(x.i)}"${ok?' checked':''} aria-label="${esc(x.t)} erledigt"></label><div><h3>${x.f?`<i class="fc s-${x.f}">${x.f}</i> `:''}${esc(x.t)}</h3>${!edit&&x.x&&!x.l?.length&&i!==cur?`<p class="pt">${esc(x.x)}</p>`:''}${!edit&&x.l?.length&&i!==cur?`<details><summary>Material</summary>${x.x?`<p>${esc(x.x)}</p>`:''}<div class="mats">${(x.l||[]).map(link).join('')}</div></details>`:''}${edit?`<div class="run">${eb('up',i,'Nach oben',!i)}${eb('dn',i,'Nach unten',i===N_-1)}${eb('-',i,'−10 min')}${eb('+',i,'+10 min')}${eb('x',i,'Entfernen')}</div>`:''}</div><span class="h">${dur(x.m)}</span></li>`}).join('')}</ol>
@@ -165,7 +186,7 @@ function tickStep(i,v){const d=day(),D=dayPlan(d),k=D.items.findIndex(o=>o.i===i
   if(x.b){const all=D.items.filter(o=>o.b===x.b).every(o=>chk(d,o.i));if(all!==isDone(x.b))put('plan',x.b,{...get('plan',x.b),v:all?1:0})}
   if(v&&runT()&&x.f&&runT().f===x.f){const nx=D.items.slice(k+1).find(o=>!chk(d,o.i)&&o.k!=='pause');if(nx?.f!==x.f)tStop(1);else if(D.items[k+1]?.k==='pause')tPause()}
   redraw()}
-function lClick(b){const i=b.id,d=day(),cur=()=>dayPlan(d).items.find(o=>!chk(d,o.i));
+function lClick(b){if(b.dataset.ld){vd=b.dataset.ld;edit=false;draw();scrollTo(0,0);return true}const i=b.id,d=day(),cur=()=>dayPlan(d).items.find(o=>!chk(d,o.i));
   if(i==='ls'){const o=cur();if(runT()&&o.f&&runT().f!==o.f)tStop(1);if(o.f)fach=o.f;tStart();redraw()}
   else if(i==='lp'){tPause();redraw()}
   else if(i==='ld'){tickStep(cur().i,1);scrollTo(0,0)}
@@ -325,7 +346,8 @@ function draw(stay){view.innerHTML=V[page]();document.querySelectorAll('nav a').
   if(page==='faecher'){drawFiles()}
   tint();paint();if(running)show();tBar();
   if(stay){const s=document.querySelector('.sheet');if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:'start'})}}
-function route(){const p=location.hash.slice(1);page=V[p]?p:'heute';draw();scrollTo(0,0)}
+function route(){const p=location.hash.slice(1);page=V[p]?p:'heute';vd='';draw();scrollTo(0,0)}
+view.addEventListener('toggle',e=>{const k=e.target.dataset?.w8;if(k)wo[k]=e.target.open},true);
 $('tbar').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tClick(b)});
 view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(!b)return;if(page==='lernen'&&lClick(b))return;if(tClick(b))return;
   if(b.dataset.today!==undefined){S='today';M=b.dataset.today;K='*';Q=null}
