@@ -130,6 +130,7 @@ function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||
 const sit=c=>P(c)?.b>=2;
 function karten(){
   if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null}
+  if(Q[0]&&!tried)tried=drafts()[Q[0][0]]||'';
   const c=Q[0],ids=stacks(),o=(v,n,s)=>`<option value="${v}"${v===s?' selected':''}>${n}</option>`;
   const nR=rev(ids).length,nN=sum(ids,need),nD=sum(ids,done);
   const chs=S==='today'?[]:DB.CHAPTERS[S];
@@ -146,7 +147,7 @@ function hits(){const f=find.trim().toLowerCase();if(f.length<2)return'';const r
   return r.length?`<p style="margin:12px 0">${r.length} Treffer${r.length>60?', die ersten 60 stehen hier':''}</p>`+r.slice(0,60).map(c=>`<details><summary>${c[4]}</summary><p>${stack(c[1])[1]}, ${esc(c[3])}</p>${c[5]}${c[6]}</details>`).join(''):'<p style="margin:12px 0">Keine Karte gefunden.</p>'}
 function rate(y){const c=Q[0];if(!c||!open)return;const o=P(c),t=day();last={c,o,Q:[...Q]};
   const early=o&&o.d>t&&y,b=y?Math.min((o?.b??0)+(early?0:1),4):0;
-  Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';res=null;
+  draft(c[0],'');Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';res=null;
   put(ck(c[1]),c[0],{b,d:early?o.d:y?day(GAP[b-1]):day(1),f:o?.f||t});draw(1)}
 function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;tried='';res=null;put(ck(c[1]),c[0],o?{b:o.b,d:o.d,f:o.f}:{x:1});draw(1)}
 
@@ -160,6 +161,9 @@ function color(t){let def=false,line=0;const pa=params(t);return t.replace(/(#[^
   if(z==='\n')line++;else if(q)line+=q.split('\n').length-1;
   if(c)return`<i class="c">${esc(c)}</i>`;if(q)return`<i class="q2">${esc(q)}</i>`;if(n)return`<i class="n">${n}</i>`;
   if(w){if(def){def=false;return`<i class="d">${w}</i>`}if(w==='def'||w==='class')def=true;return KW.test(w)?`<i class="k">${w}</i>`:pa[line]?.has(w)?`<i class="p">${w}</i>`:BI.test(w)?`<i class="b">${w}</i>`:w}return esc(m)})}
+/* Entwürfe je Karte, nur auf diesem Gerät */
+const drafts=()=>{try{return JSON.parse(localStorage.getItem('lern-code'))||{}}catch{return{}}};
+function draft(id,t){const d=drafts();if(t)d[id]=t;else delete d[id];try{localStorage.setItem('lern-code',JSON.stringify(d))}catch{}}
 let res=null,W=null,wReady=false,running=false,limit;
 const editor=()=>`<div class="ed"><pre class="ln" id="ln" aria-hidden="true"></pre><div class="ew"><pre id="hl" aria-hidden="true"></pre><textarea id="try" aria-label="Dein Python-Code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea></div></div>
   <div class="run"><button id="run" class="main">Ausführen</button><button id="in">Einrücken</button><button id="ou">Ausrücken</button></div><div id="res" role="status">${resHtml()}</div>`;
@@ -241,7 +245,7 @@ view.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   else if(t.id==='tf'){fach=t.value;const x=runT();if(x){put('time','run',{s:x.s,a:x.a,f:fach})}}
   else if(t.id==='pf'){filt=t.value;draw()}
   else if(t.id==='cs'){S=t.value;K='*';M='';Q=null;draw()}else if(t.id==='cd'){K=t.value;Q=null;draw()}});
-view.addEventListener('input',e=>{const t=e.target;if(t.id==='try'){if(/[„“”‚‘’]/.test(t.value)){const a=t.selectionStart;t.value=t.value.replace(/[„“”]/g,'"').replace(/[‚‘’]/g,"'");t.setSelectionRange(a,a)}tried=t.value;paint()}
+view.addEventListener('input',e=>{const t=e.target;if(t.id==='try'){if(/[„“”‚‘’]/.test(t.value)){const a=t.selectionStart;t.value=t.value.replace(/[„“”]/g,'"').replace(/[‚‘’]/g,"'");t.setSelectionRange(a,a)}tried=t.value;if(Q?.[0])draft(Q[0][0],tried);paint()}
   else if(t.id==='find'){find=t.value;$('list').innerHTML=hits();tint()}else if(t.dataset.n)put('notes',t.dataset.n,{v:t.value})});
 view.addEventListener('keydown',e=>{const t=e.target;if(t.id!=='try')return;
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!running)run()}
