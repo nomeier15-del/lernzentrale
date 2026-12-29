@@ -93,3 +93,12 @@ nav{position:fixed;top:auto;bottom:0;left:0;right:0;padding:0 4px env(safe-area-
 .bar{grid-template-columns:1fr auto}.bar i{grid-column:1/-1;order:3}}
 
 select option{background:#141416;color:#fff}
+/* Eigene Auswahlliste, wo der Browser es kann. Sonst steht der Haken direkt hinter dem Namen */
+@supports (appearance:base-select){#cs,#cs::picker(select),#cd,#cd::picker(select){appearance:base-select}
+#cs,#cd{display:flex;align-items:center;justify-content:space-between;gap:10px;background-image:none}#cs>button,#cd>button{all:unset;flex:1;min-width:0;overflow:hidden}
+#cs selectedcontent,#cd selectedcontent{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cs selectedcontent .tk,#cd selectedcontent .tk{margin-left:8px}
+#cs::picker-icon,#cd::picker-icon{content:'';flex:none;width:10px;height:10px;margin:-6px 4px 0 0;border:solid var(--ink);border-width:0 2px 2px 0;rotate:45deg}
+#cs::picker(select),#cd::picker(select){background:#0b0b0c;border:1.5px solid var(--line);border-radius:4px;padding:4px;margin-top:4px;color:var(--ink);max-height:70vh}
+#cs option,#cd option{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:44px;padding:8px 12px;border-radius:3px;background:none;font-weight:500;white-space:normal}#cs option::checkmark,#cd option::checkmark{display:none}
+#cs option:checked,#cd option:checked{background:#2a0d11}#cs option:is(:hover,:focus-visible),#cd option:is(:hover,:focus-visible){background:#232327;outline:none}}
+.tk{color:#3ecf6a;font-weight:700;font-size:20px;line-height:1;flex:none}
