@@ -7,7 +7,7 @@ const toD=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
 const nice=(s,long)=>toD(s).toLocaleDateString('de-DE',long?{weekday:'long',day:'numeric',month:'long'}:{weekday:'short',day:'numeric',month:'numeric'});
 const until=s=>Math.round((toD(s)-toD(day()))/864e5);
 const NAME={TZ:'Technisches Zeichnen',BWL:'BWL',Chemie:'Chemie und Werkstoffe',TM:'Technische Mechanik',Mathe:'Mathe',IT:'IT'};
-const NEW=15,GAP=[1,3,6,10];
+const GAP=[1,3,6,10];
 /* Verbindung: privates GitHub-Repository, Zugang nur mit dem Schlüssel des Besitzers */
 let token='',sha=null;
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
@@ -69,9 +69,9 @@ function week(){const m=monday(sel),t=day(),ds=[...Array(7)].map((_,i)=>plus(m,i
     return `<button class="d${d===t?' now':''}${d<t?' gone':''}" data-d="${d}" aria-pressed="${d===sel}"><b>${toD(d).toLocaleDateString('de-DE',{weekday:'short'}).replace('.','')} <span>${toD(d).getDate()}</span></b><div>${b.map(p=>p[2]?`<i class="s-${p[3]}${isDone(p[0])?' ok':''}"><u>${p[3]}</u> ${p[2]} h<small>${p[4]}</small></i>`:`<i class="s-ex"><u>Prüfung ${p[3]}</u></i>`).join('')}${x?`<i class="s-min${isDone('it-'+d)?' ok':''}">IT 15 Min.</i>`:''}${!b.length&&!x?'<em>frei</em>':''}</div></button>`}).join('')}</div>`}
 function heute(){
   const t=day(),L1=DB.PLAN.filter(p=>when(p)===t),SL=DB.PLAN.filter(p=>when(p)===sel),late=DB.PLAN.filter(p=>p[2]&&when(p)<t&&!isDone(p[0]));
-  const h=L1.reduce((s,p)=>s+p[2],0),dl=DB.DAILY[t],st=dl?dl[0]:[],n=st.length?due(st).length:0;
+  const h=L1.reduce((s,p)=>s+p[2],0),ls=live(),rs=ls.map(s=>[s,rev([s]).length,need(s),done(s)]).filter(x=>x[1]||x[2]||x[3]),nR=sum(rs,x=>x[1]),nN=sum(rs,x=>x[2]);
   const nd=[...new Set(DB.PLAN.map(when))].filter(d=>d>t).sort()[0];
-  const cards=st.length?`<h2>Karteikarten</h2><div class="go"><div><p class="num">${n?n+(n===1?' Karte':' Karten')+' offen':'Für heute geschafft'}</p><p>${st.map(s=>stack(s)[1]).join(', ')}</p></div>${n?`<a href="#karten" data-today><button class="main" tabindex="-1">Karten lernen</button></a>`:''}</div>`:'';
+  const cards=`<h2>Karteikarten heute</h2>${nR+nN?`<div class="go two"><div><p class="num">${nR}</p><p>wiederholen</p>${nR?'<a href="#karten" data-today="due"><button class="main" tabindex="-1">Wiederholen</button></a>':''}</div><div><p class="num">${nN}</p><p>neue lernen</p>${nN?'<a href="#karten" data-today="new"><button class="main" tabindex="-1">Neue lernen</button></a>':''}</div></div>`:`<p>${rs.length?'Alles geschafft für heute.':'Heute sind keine Karten dran.'}</p>`}${rs.length?`<table class="kt"><thead><tr><th>Stapel</th><th>Wiederholen</th><th>Neu</th></tr></thead><tbody>${rs.map(x=>`<tr><td><a href="#karten" data-s="${x[0]}">${stack(x[0])[1]}</a></td><td>${x[1]}</td><td>${x[2]}</td></tr>`).join('')}</tbody></table>`:''}`;
   const todo=SL.map(p=>block(p)).join('')+itTask(sel);
   return top(nice(t,1),h?`${h} Stunden geplant`:'Heute steht kein Lernblock im Plan.',track())+`<div class="body"><div class="in">
   ${week()}<div id="tag"><h2>${sel===t?'Heute dran':nice(sel,1)}</h2>${todo||'<p>An diesem Tag steht nichts im Plan.</p>'}</div>${cards}
@@ -86,22 +86,35 @@ function plan(){
 /* Karten */
 const stack=id=>DB.STACKS.find(s=>s[0]===id),ck=s=>'c-'+s,P=c=>get(ck(c[1]),c[0]);
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-let S='today',M='due',K='*',Q=null,open=false,last=null,find='',tried='';
-const stacks=()=>S==='today'?(DB.DAILY[day()]?.[0]||[]):[S];
-const extra={};
-function due(ids,k='*'){const t=day();return ids.flatMap(s=>{const all=CARD[s],c=all.filter(x=>k==='*'||x[2]===k),n=all.filter(x=>P(x)?.f===t).length;return[...shuf(c.filter(x=>P(x)&&P(x).d<=t)),...c.filter(x=>!P(x)).slice(0,Math.max(0,NEW+(extra[s]||0)-n))]})}
+let S='today',M='',K='*',Q=null,open=false,last=null,find='',tried='';
+/* Wiederholen: alles, was heute fällig ist. Neu: Tagesziel = offene Karten / verbleibende Kartentage bis 5 Tage vor der Prüfung */
+const daily=()=>DB.DAILY[day()]?.[0]||[],exOf=s=>EXAM.find(p=>p[3]===stack(s)[2])[1];
+const live=()=>DB.STACKS.map(s=>s[0]).filter(s=>exOf(s)>=day());
+const stacks=()=>S==='today'?live():[S];
+const inK=x=>K==='*'||x[2]===K;
+const rev=ids=>{const t=day();return ids.flatMap(s=>CARD[s].filter(x=>P(x)&&P(x).d<=t))};
+const done=s=>{const t=day();return CARD[s].filter(x=>P(x)?.f===t).length},fresh_=s=>CARD[s].filter(x=>!P(x));
+function goal(s){const t=day();if(!daily().includes(s))return 0;const e=toD(exOf(s));e.setDate(e.getDate()-5);const end=ymd(e);
+  const n=Object.keys(DB.DAILY).filter(d=>d>=t&&d<=end&&DB.DAILY[d][0].includes(s)).length;return Math.ceil((fresh_(s).length+done(s))/Math.max(1,n))}
+const need=s=>Math.min(fresh_(s).length,Math.max(0,goal(s)-done(s)));
+const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0),kn=n=>n+(n===1?' Karte':' Karten');
+const pickM=()=>{const i=stacks();M=rev(i).length?'due':'new'};
 function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||x[2]===K);
-  Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):due(ids,K);open=false;tried=''}
+  Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rev(ids).filter(inK)):S==='today'?ids.flatMap(s=>fresh_(s).slice(0,need(s))):c.filter(x=>!P(x));open=false;tried=''}
 const sit=c=>P(c)?.b>=2;
 function karten(){
-  if(S==='today'&&!stacks().length)S='itP';if(!Q){fill();last=null}
+  if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null}
   const c=Q[0],ids=stacks(),o=(v,n,s)=>`<option value="${v}"${v===s?' selected':''}>${n}</option>`;
+  const nR=rev(ids).length,nN=sum(ids,need),nD=sum(ids,done);
   const chs=S==='today'?[]:DB.CHAPTERS[S];
   const chName=c&&DB.CHAPTERS[c[1]].find(x=>x[0]===c[2])[1];
-  return top('Karteikarten','',`<div class="ctl" style="margin-top:14px"><label>Stapel<select id="cs">${DB.DAILY[day()]?o('today','Heute dran: '+DB.DAILY[day()][0].map(s=>stack(s)[1]).join(', '),S):''}${DB.STACKS.map(s=>o(s[0],s[1],S)).join('')}</select></label><label>Lernmodus<select id="cm">${o('due','Heute fällig',M)+o('hard','Nur schwierige',M)+o('all','Alle, gemischt',M)}</select></label><label>Kapitel<select id="cd"${chs.length?'':' disabled'}>${o('*','Alle Kapitel',K)+chs.map(x=>o(x[0],x[1],K)).join('')}</select></label></div>`)+`<div class="body"><div class="in">
-  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='due'?'heute noch '+Q.length:Q.length+' übrig'}<br>${ids.reduce((n,s)=>n+CARD[s].filter(x=>K==='*'||x[2]===K).length,0)} insgesamt</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]?`<textarea id="try" aria-label="Deine Lösung" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea>`:''}${open?`<div class="a">${c[6]}</div>`:''}`:`<p class="q">${M==='hard'?'Hier gibt es keine schwierigen Karten.':'Fertig für heute.'}</p><p>${M==='due'?'Pro Tag kommen höchstens 15 neue Karten je Stapel dazu, morgen geht es weiter. Du kannst aber auch gleich weitermachen.':'Wähle oben einen anderen Modus oder ein anderes Kapitel.'}</p>`}</div></section>
-  <div class="act">${c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':'<button id="show" class="main">Antwort zeigen</button>':M==='due'&&ids.some(s=>CARD[s].some(x=>!P(x)&&(K==='*'||x[2]===K)))?'<button id="more" class="main" style="grid-column:1/-1">15 weitere neue Karten</button>':''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
+  return top('Karteikarten','',`<div class="ctl" style="margin-top:14px"><label>Stapel<select id="cs">${live().length?o('today','Alles für heute',S):''}${DB.STACKS.map(s=>o(s[0],s[1],S)).join('')}</select></label><label>Kapitel<select id="cd"${chs.length?'':' disabled'}>${o('*','Alle Kapitel',K)+chs.map(x=>o(x[0],x[1],K)).join('')}</select></label></div>`)+`<div class="body"><div class="in">
+  <div class="tabs">${[['due','Wiederholen',nR?'heute '+nR:'nichts fällig'],['new','Neue lernen',nN?'heute noch '+nN:nD?nD+' heute geschafft':'heute keine nötig'],['hard','Schwierige',ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.b===0).length,0)+' nicht gewusst'],['all','Alle, gemischt',sum(ids,s=>CARD[s].length)+' insgesamt']].map(x=>`<button data-tab="${x[0]}" aria-pressed="${M===x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join('')}</div>
+  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='new'&&S!=='today'?`Tagesziel ${Math.min(nD,goal(S))} von ${goal(S)}<br>${Q.length} neue übrig`:`noch ${Q.length}<br>${{due:'Wiederholen',new:'Neue Karten',hard:'Schwierige',all:'Alle'}[M]}`}</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[7]?`<textarea id="try" aria-label="Deine Lösung" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Schreib deinen Code hier">${esc(tried)}</textarea>`:''}${open?`<div class="a">${c[6]}</div>`:''}`:endText(ids,nN)}</div></section>
+  <div class="act">${c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button>':'<button id="show" class="main">Antwort zeigen</button>':M==='due'&&nN?`<button class="main wide" data-tab="new">Weiter mit ${nN===1?'1 neuer Karte':nN+' neuen Karten'}</button>`:M==='new'&&nR?`<button class="main wide" data-tab="due">Weiter mit ${nR===1?'1 Wiederholung':nR+' Wiederholungen'}</button>`:''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
   <h2>Alle Karten durchsuchen</h2><input id="find" type="search" style="width:100%" placeholder="Suchen, z. B. append oder Steiner" aria-label="Alle Karten durchsuchen" value="${esc(find)}"><div class="list" id="list">${hits()}</div></div></div>`}
+function endText(ids,nN){const t1=day(1),m=ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.d===t1).length,0),mo=m?`<p>Morgen kommen ${kn(m)} zur Wiederholung.</p>`:'';
+  return M==='due'?`<p class="q">${nN?'Keine Wiederholungen mehr für heute.':'Alles geschafft für heute.'}</p>${mo}`:M==='new'?`<p class="q">${S==='today'?'Keine neuen Karten mehr für heute.':'Hier gibt es keine neuen Karten mehr.'}</p>${S==='today'?'<p>Willst du mehr lernen, wähl oben einen einzelnen Stapel.</p>':''}${mo}`:`<p class="q">${M==='hard'?'Hier gibt es keine schwierigen Karten.':'Einmal durch.'}</p>`}
 const plain=h=>h.replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,'');
 function hits(){const f=find.trim().toLowerCase();if(f.length<2)return'';const r=DB.CARDS.filter(c=>plain(c[4]+' '+c[5]+' '+c[6]).toLowerCase().includes(f));
   return r.length?`<p style="margin:12px 0">${r.length} Treffer${r.length>60?', die ersten 60 stehen hier':''}</p>`+r.slice(0,60).map(c=>`<details><summary>${c[4]}</summary><p>${stack(c[1])[1]}, ${esc(c[3])}</p>${c[5]}${c[6]}</details>`).join(''):'<p style="margin:12px 0">Keine Karte gefunden.</p>'}
@@ -147,10 +160,10 @@ function draw(stay){view.innerHTML=V[page]();document.querySelectorAll('nav a').
   if(stay){const s=document.querySelector('.sheet');if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:'start'})}}
 function route(){const p=location.hash.slice(1);page=V[p]?p:'heute';draw();scrollTo(0,0)}
 view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(!b)return;
-  if(b.dataset.today!==undefined){S='today';M='due';K='*';Q=null}
-  else if(b.dataset.s){S=b.dataset.s;M='due';K='*';Q=null}
+  if(b.dataset.today!==undefined){S='today';M=b.dataset.today;K='*';Q=null}
+  else if(b.dataset.s){S=b.dataset.s;M='';K='*';Q=null}
+  else if(b.dataset.tab){M=b.dataset.tab;Q=null;draw(1)}
   else if(b.id==='show'){tried=$('try')?.value||'';open=true;draw(1);$('yes').focus({preventScroll:true})}
-  else if(b.id==='more'){const t=day();for(const s of stacks())extra[s]=Math.max(0,CARD[s].filter(x=>P(x)?.f===t).length-NEW)+15;Q=null;draw(1)}
   else if(b.id==='yes')rate(true);else if(b.id==='no')rate(false);else if(b.id==='undo')undo();
   else if(b.dataset.d||b.dataset.w!==undefined){const w=+b.dataset.w,y=scrollY;sel=b.dataset.d||(w?plus(sel,w):day());draw();scrollTo(0,y);const f=b.dataset.d?`[data-d="${sel}"]`:`[data-w="${w}"]`;view.querySelector(f)?.focus({preventScroll:true});
     if(b.dataset.d){const g=$('tag');if(g.getBoundingClientRect().top>innerHeight-160)g.scrollIntoView({block:'center'})}}
@@ -163,7 +176,7 @@ view.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   else if(d.m){if(t.value){put('plan',d.m,{...get('plan',d.m),d:t.value});const y=scrollY;draw();scrollTo(0,y)}}
   else if(d.u){upload(d.u,[...t.files]);t.value=''}
   else if(t.id==='pf'){filt=t.value;draw()}
-  else if(t.id==='cs'){S=t.value;K='*';Q=null;draw()}else if(t.id==='cm'){M=t.value;Q=null;draw()}else if(t.id==='cd'){K=t.value;Q=null;draw()}});
+  else if(t.id==='cs'){S=t.value;K='*';M='';Q=null;draw()}else if(t.id==='cd'){K=t.value;Q=null;draw()}});
 view.addEventListener('input',e=>{const t=e.target;if(t.id==='find'){find=t.value;$('list').innerHTML=hits()}else if(t.dataset.n)put('notes',t.dataset.n,{v:t.value})});
 view.addEventListener('keydown',e=>{if(e.target.id==='try'&&e.key==='Tab'&&!e.shiftKey){e.preventDefault();e.target.setRangeText('    ',e.target.selectionStart,e.target.selectionEnd,'end')}});
 addEventListener('hashchange',()=>DB&&route());
