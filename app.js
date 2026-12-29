@@ -41,7 +41,7 @@ async function sync(redraw){
         if(JSON.stringify(L)===s)dirty.clear();else again=true;break}
       catch(e){if((e.status!==409&&e.status!==422)||n>2)throw e;ch=await pull()||ch}}
     keep();if(!again)status('Fortschritt gespeichert');
-  }catch(e){keep();status(e.status===401?'Dein Zugangsschlüssel ist abgelaufen. Melde dich ab und mit einem neuen wieder an.':e.status?'GitHub nimmt gerade nichts an. Dein Fortschritt ist auf diesem Gerät gesichert.':'Offline. Dein Fortschritt wird übertragen, sobald du wieder Internet hast.')}
+  }catch(e){keep();status(e.status===401?'Dein Zugangsschlüssel ist abgelaufen. Melde dich ab und mit einem neuen wieder an.':e.status?'GitHub nimmt gerade nichts an. Dein Fortschritt ist auf diesem Gerät gesichert.':'Offline. Dein Fortschritt wird übertragen, sobald du wieder Internet hast.');timer=setTimeout(sync,30000)}
   busy=false;
   if(again)timer=setTimeout(sync,5000);
   if(ch&&redraw===true&&!(page==='karten'&&(open||last||tried))&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName)){Q=null;draw()}
