@@ -154,9 +154,9 @@ function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;tr
 const KW=/^(False|None|True|and|as|assert|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|not|or|pass|raise|return|try|while|with|yield)$/;
 const BI=/^(abs|all|any|bool|dict|enumerate|float|input|int|isinstance|len|list|max|min|open|print|range|reversed|round|set|sorted|str|sum|tuple|type|zip|[A-Z]\w*Error|Exception)$/;
 /* Je Zeile die Parameter der Funktion, in der sie steht */
-function params(t){let cur=null;return t.split('\n').map(l=>{const d=l.match(/^(\s*)def\s+\w+\s*\(([^)]*)/),i=l.match(/^\s*/)[0].length;
+function params(t){let cur=null;return t.split('\n').map(l=>{const d=l.match(/^(\s*)def\s+[\p{L}\p{N}_]+\s*\(([^)]*)/u),i=l.match(/^\s*/)[0].length;
   if(d)cur={i:d[1].length,p:new Set(d[2].split(',').map(x=>x.trim().replace(/^\*+/,'').split(/[=:\s]/)[0]).filter(Boolean))};else if(cur&&l.trim()&&i<=cur.i)cur=null;return cur?.p})}
-function color(t){let def=false,line=0;const pa=params(t);return t.replace(/(#[^\n]*)|("{3}[\s\S]*?(?:"{3}|$)|'{3}[\s\S]*?(?:'{3}|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_\u00c0-\u024f]\w*)|([\s\S])/g,(m,c,q,n,w,z)=>{
+function color(t){let def=false,line=0;const pa=params(t);return t.replace(/(#[^\n]*)|("{3}[\s\S]*?(?:"{3}|$)|'{3}[\s\S]*?(?:'{3}|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(\d+(?:\.\d+)?)|([\p{L}_][\p{L}\p{N}_]*)|([\s\S])/gu,(m,c,q,n,w,z)=>{
   if(z==='\n')line++;else if(q)line+=q.split('\n').length-1;
   if(c)return`<i class="c">${esc(c)}</i>`;if(q)return`<i class="q2">${esc(q)}</i>`;if(n)return`<i class="n">${n}</i>`;
   if(w){if(def){def=false;return`<i class="d">${w}</i>`}if(w==='def'||w==='class')def=true;return KW.test(w)?`<i class="k">${w}</i>`:pa[line]?.has(w)?`<i class="p">${w}</i>`:BI.test(w)?`<i class="b">${w}</i>`:w}return esc(m)})}
