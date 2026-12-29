@@ -167,7 +167,7 @@ view.addEventListener('change',e=>{const t=e.target,d=t.dataset;
 view.addEventListener('input',e=>{const t=e.target;if(t.id==='find'){find=t.value;$('list').innerHTML=hits()}else if(t.dataset.n)put('notes',t.dataset.n,{v:t.value})});
 view.addEventListener('keydown',e=>{if(e.target.id==='try'&&e.key==='Tab'&&!e.shiftKey){e.preventDefault();e.target.setRangeText('    ',e.target.selectionStart,e.target.selectionEnd,'end')}});
 addEventListener('hashchange',()=>DB&&route());
-document.addEventListener('visibilitychange',()=>{if(!DB)return;if(document.hidden){if(dirty.size)sync();return}if(drawn!==day()){drawn=day();sel=drawn;Q=null;last=null;draw()}sync(true)});
+document.addEventListener('visibilitychange',()=>{if(!DB)return;if(document.hidden){if(dirty.size)sync();return}if(drawn!==day()){drawn=day();sel=drawn;Q=null;last=null;draw()}sync(true);fresh()});
 addEventListener('online',()=>DB&&sync(true));
 
 /* Login */
@@ -181,11 +181,19 @@ $('out').onclick=async()=>{await sync();if(dirty.size&&!sure){sure=true;$('out')
   ['lern-stand','lern-schluessel','lern-inhalt'].forEach(k=>store(k,null));location.hash='';location.reload()};
 function load(t){DB=JSON.parse(t);
   for(const x of DB.STACKS)CARD[x[0]]=DB.CARDS.filter(c=>c[1]===x[0]);EXAM=DB.PLAN.filter(p=>!p[2])}
+/* Neue Inhalte holen: beim Öffnen und wenn die Seite wieder sichtbar wird */
+let checked=0;
+async function fresh(){if(Date.now()-checked<120000)return;checked=Date.now();
+  try{const t=await(await raw('data.json')).text();if(t===read('lern-inhalt'))return;store('lern-inhalt',t);
+    const typing=/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName),mid=page==='karten'&&(open||tried||$('try')?.value);
+    load(t);last=null;
+    if(Q){const m=new Map(DB.CARDS.map(c=>[c[0],c]));Q=Q.map(c=>m.get(c[0])).filter(Boolean)}
+    if(!typing&&!mid){const y=scrollY;draw();scrollTo(0,y)}}catch{checked=0}}
 function start(t){load(t);
   try{const m=JSON.parse(read(mem()));if(m){L=m.L;dirty=new Set(m.d)}}catch{}
   $('login').hidden=true;$('app').hidden=false;route();status('Fortschritt wird geladen …');sync(true)}
 token=read('lern-schluessel')||'';const saved=read('lern-inhalt');
-if(token&&saved){start(saved);raw('data.json').then(x=>x.text()).then(t=>{if(t===saved)return;store('lern-inhalt',t);if(page!=='karten'&&!/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName)){load(t);Q=null;const y=scrollY;draw();scrollTo(0,y)}},()=>{})}
+if(token&&saved){start(saved);fresh()}
 else $('login').hidden=false;
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 }
