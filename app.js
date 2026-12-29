@@ -302,7 +302,7 @@ if(token&&saved){start(saved);fresh()}
 else $('login').hidden=false;
 /* Neue Version der Website: Hinweis zeigen, Code und Uhr bleiben erhalten */
 if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){const had=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)$('neu').hidden=false});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had)return;const busy=/TEXTAREA|INPUT|SELECT/.test(document.activeElement?.tagName)||running||pick!==null;if(busy)$('neu').hidden=false;else location.reload()});
   navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{const u=()=>document.hidden||r.update().catch(()=>{});setInterval(u,60000);document.addEventListener('visibilitychange',u)},()=>{})}
 $('neu').onclick=()=>location.reload();
 }
