@@ -7,7 +7,7 @@ const toD=s=>{const[a,b,c]=s.split('-');return new Date(a,b-1,c)};
 const nice=(s,long)=>toD(s).toLocaleDateString('de-DE',long?{weekday:'long',day:'numeric',month:'long'}:{weekday:'short',day:'numeric',month:'numeric'});
 const until=s=>Math.round((toD(s)-toD(day()))/864e5);
 const NAME={TZ:'Technisches Zeichnen',BWL:'BWL',Chemie:'Chemie und Werkstoffe',TM:'Technische Mechanik',Mathe:'Mathe',IT:'IT'};
-const GAP=[2,6,14,30],GAPT=[7,21,30,30],FIRST=5;
+const GAP=[1,3,10,21];
 /* Verbindung: privates GitHub-Repository, Zugang nur mit dem Schlüssel des Besitzers */
 let token='',sha=null;
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
@@ -116,7 +116,7 @@ function auto(d){const it=[],mat=DB.MAT||{};let run=0,tot=0;
   const brk=(m,t,x)=>{if(it.length&&it.at(-1).k!=='pause')it.push({m,k:'pause',t,x});run=0};
   const add=o=>{if(run>=80||(run&&run+o.m>110)){if(tot>=210){brk(60,'Große Pause','Essen, rausgehen');tot=-999}else brk(15,'Pause')}it.push(o);run+=o.m;tot+=o.m};
   const n=d===day()?revToday().length:0;
-  if(n)add({m:Math.max(10,Math.min(45,Math.ceil(n*.1)*5)),t:'Wiederholen: was heute fällig ist',x:'Erst wiederholen, dann Neues.',l:[['due']]});
+  if(n)add({m:Math.max(10,Math.min(80,Math.ceil(n/15)*5)),t:'Wiederholen: was heute fällig ist',x:'Erst wiederholen, dann Neues.',l:[['due']]});
   for(const p of DB.PLAN.filter(p=>p[2]&&when(p)===d)){
     const m=mat[p[0]]||{},c=(m.c||[]).map(x=>['c',...x]),a=(m.a||[]).map(x=>['c',...x]),f=(m.p||[]).map(x=>['p',...x]),T=p[2]*60;
     const o=(min,t,x,l)=>add({m:min,f:p[3],b:p[0],t,x,l});
@@ -126,12 +126,13 @@ function auto(d){const it=[],mat=DB.MAT||{};let run=0,tot=0;
       if(T-k-w>=20)o(T-k-w,'Falsche Aufgaben noch einmal rechnen','Ohne in die Lösung zu schauen.',f.concat(c))}
     else if(p[3]==='IT'){const k=c.length?(p[2]>2?40:25):0,h=r5((T-k)/2);
       if(k)o(k,'Karten: '+p[4].replace(/^Python: /,''),'Neue Karten zum Thema, bei Bedarf in die Folien schauen.',c.concat(f));
-      o(h,'Aufgaben selbst programmieren',p[5],a);o(T-k-h,'Weiter mit den Aufgaben','Zum Schluss alle schwierigen noch einmal ohne Hilfe.',a.concat([['c','itA','*','hard']]))}
+      o(h,'Aufgaben selbst programmieren',p[5],a);o(T-k-h,'Weiter mit den Aufgaben','Was offen bleibt, machst du beim nächsten Mal zuerst.',a)}
     else{const L4=p[2]>2?[60,85,65,30]:p[2]<2?[25,35,0,0]:[45,55,0,20];
       o(L4[0],p[4],p[5],f.length?f:c);o(L4[1],'Aufgaben dazu selbst rechnen oder zeichnen',p[5],f.length?f:c);
       if(L4[2])o(L4[2],'Weiter mit den Aufgaben','Fehler sofort in die Notizen unter „Fächer“ schreiben.',f);
       if(L4[3])o(L4[3],c.length?'Karten zum Thema':'Zusammenfassen',c.length?'Erst die neuen, dann die schwierigen.':'Das Wichtigste auf eine halbe Seite schreiben.',c)}}
-  const x=DB.DAILY[d];if(x?.[1])add({m:15,f:'IT',b:'it-'+d,t:'15 Minuten IT',x:x[1],l:[['c','itA','*','hard'],['c','itP','*','new']]});
+  const nn=d===day()?sum(live(),need):0;if(nn)add({m:Math.max(10,Math.min(60,Math.ceil(nn*.15)*5)),t:'Neue Karten für heute',x:'Was du schon in den Blöcken gelernt hast, fällt hier weg.',l:[['neu']]});
+  const x=DB.DAILY[d];if(x?.[1])add({m:15,f:'IT',b:'it-'+d,t:'15 Minuten IT',x:x[1],l:[['c','itP','*','hard'],['c','itA','*']]});
   return it.map((o,i)=>({i:'x'+i,...o}))}
 let autoC={};
 function dayPlan(d){const own=get('days',d),pre=DB.DAYS?.[d],mine=own&&(!pre||own.t>pre.t)?own:null;
@@ -141,8 +142,9 @@ const chk=(d,i)=>!!get('dayx',d+'|'+i)?.v;
 function times(D){let t=mm(D.s);return D.items.map(o=>{if(D.a?.i===o.i)t=D.a.at;const s=t;t+=o.m;return[s,t]})}
 function link(l){
   if(l[0]==='due')return`<a class="mat" href="#karten" data-today="due">Fällige Karten<span>${kn(revToday().length)}</span></a>`;
-  if(l[0]==='c'){const[,s,k,m]=l,c=CARD[s].filter(x=>k==='*'||x[2]===k),n=c.filter(x=>!P(x)).length,h=c.filter(x=>P(x)?.b===0).length,nm=k==='*'?stack(s)[1]:DB.CHAPTERS[s].find(x=>x[0]===k)[1];
-    return`<a class="mat" href="#karten" data-s="${s}" data-k="${k}" data-m="${m||(n?'new':'all')}">${m==='hard'?'Schwierige: ':s==='itA'&&k!=='*'?'Aufgaben ':k==='*'?'':'Karten: '}${nm}<span>${m==='hard'?kn(h):m==='all'?kn(c.length):n?n+' neu':'alle gesehen'}</span></a>`}
+  if(l[0]==='neu')return`<a class="mat" href="#karten" data-today="new">Neue Karten für heute<span>${kn(sum(live(),need))}</span></a>`;
+  if(l[0]==='c'){const[,s,k,m]=l,c=CARD[s].filter(x=>k==='*'||x[2]===k),n=c.filter(isNew).length,h=c.filter(x=>P(x)?.b===0).length,nm=k==='*'?stack(s)[1]:DB.CHAPTERS[s].find(x=>x[0]===k)[1];
+    return`<a class="mat" href="#karten" data-s="${s}" data-k="${k}" data-m="${s===AU?(n?'new':'solved'):m||(n?'new':'all')}">${m==='hard'?'Schwierige: ':s==='itA'&&k!=='*'?'Aufgaben ':k==='*'?'':'Karten: '}${nm}<span>${m==='hard'?kn(h):s===AU?(n?n+' offen':'alle erledigt'):m==='all'?kn(c.length):n?n+' neu':'alle gesehen'}</span></a>`}
   const[,f,pg,n]=l,u=open_[f];return u?`<a class="mat" href="${u}#page=${pg}" target="_blank" rel="noopener">${esc(n)}<span>öffnen</span></a>`:`<button class="mat" data-o="${esc(f)}" data-pg="${pg}">${esc(n)}<span>PDF</span></button>`}
 let edit=false;
 const redraw=()=>{const y=scrollY;draw();scrollTo(0,y)};
@@ -180,27 +182,34 @@ const stack=id=>DB.STACKS.find(s=>s[0]===id),ck=s=>'c-'+s,P=c=>get(ck(c[1]),c[0]
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 let ord=null,pick=null,hn=0,back=null,S='today',M='',K='*',Q=null,open=false,last=null,find='',tried='';
 /* Wiederholen: alles, was heute fällig ist. Neu: Tagesziel = offene Karten / verbleibende Kartentage bis 5 Tage vor der Prüfung */
-const daily=()=>DB.DAILY[day()]?.[0]||[],exOf=s=>EXAM.find(p=>p[3]===stack(s)[2])[1];
-const live=()=>DB.STACKS.map(s=>s[0]).filter(s=>exOf(s)>=day());
+const exOf=s=>EXAM.find(p=>p[3]===stack(s)[2])[1];
+/* IT-Aufgaben macht man einmal: b>0 heißt erledigt, der eigene Code liegt in code[Karte] = {v: Code, p: gewählte Antwort, ok, d}. Sie kommen nie in die Wiederholung */
+const AU='itA',isAu=c=>c?.[1]===AU,isNew=c=>isAu(c)?!(P(c)?.b>0):!P(c);
+const live=()=>DB.STACKS.map(s=>s[0]).filter(s=>s!==AU&&exOf(s)>=day());
 const stacks=()=>S==='today'?live():[S];
 const inK=x=>K==='*'||x[2]===K;
-const rev=ids=>{const t=day();return ids.flatMap(s=>CARD[s].filter(x=>P(x)&&P(x).d<=t))};
+const rev=ids=>{const t=day();return ids.flatMap(s=>s===AU?[]:CARD[s].filter(x=>P(x)&&P(x).d<=t))};
 /* „Alles für heute“: höchstens so viele Wiederholungen, die nächste Prüfung und nicht gewusste zuerst */
-const cap=()=>{const w=toD(day()).getDay();return day()>='2027-01-07'&&w>0&&w<6?50:80};
+const cap=()=>{const w=toD(day()).getDay();return day()<'2027-01-07'?999:w>0&&w<6?100:150};
 function revToday(){const t=day(),l=live(),n=l.reduce((a,s)=>a+CARD[s].filter(x=>P(x)?.r===t&&P(x).f!==t).length,0);
   return rev(l).sort((a,b)=>exOf(a[1]).localeCompare(exOf(b[1]))||P(a).b-P(b).b).slice(0,Math.max(0,cap()-n))}
 const rv=ids=>S==='today'?revToday():rev(ids);
-const done=s=>{const t=day();return CARD[s].filter(x=>P(x)?.f===t).length},fresh_=s=>CARD[s].filter(x=>!P(x));
-function goal(s){const t=day();if(!daily().includes(s))return 0;const e=toD(exOf(s));e.setDate(e.getDate()-5);const end=ymd(e);
-  const n=Object.keys(DB.DAILY).filter(d=>d>=t&&d<=end&&DB.DAILY[d][0].includes(s)).length;return Math.ceil((fresh_(s).length+done(s))/Math.max(1,n))}
-const need=s=>Math.min(fresh_(s).length,Math.max(0,goal(s)-done(s)));
+const done=s=>{const t=day();return CARD[s].filter(x=>P(x)?.f===t).length},fresh_=s=>CARD[s].filter(isNew);
+/* Neue Karten: DB.NEU[Stapel] oder je Kapitel DB.KAP[Kapitel] = [erster Tag, letzter Tag]. Was dann noch fehlt, kommt bei Stapeln bis 4 Tage vor der Prüfung, bei Kapiteln sofort */
+const kap=s=>DB.KAP&&DB.CHAPTERS[s].some(k=>DB.KAP[k[0]]),left=(t,e)=>Math.max(1,Math.round((toD(e)-toD(t))/864e5)+1);
+const ready=s=>kap(s)?fresh_(s).filter(x=>DB.KAP[x[2]][0]<=day()).sort((a,b)=>DB.KAP[a[2]][0].localeCompare(DB.KAP[b[2]][0])):fresh_(s);
+function goal(s){const t=day();
+  if(kap(s))return sum(DB.CHAPTERS[s].filter(k=>DB.KAP[k[0]][0]<=t),([k])=>{const c=CARD[s].filter(x=>x[2]===k);return Math.ceil(c.filter(x=>isNew(x)||P(x).f===t).length/left(t,DB.KAP[k][1]))});
+  const[a,b]=DB.NEU?.[s]||['9'];if(t<a)return 0;let e=b;if(t>b){const x=toD(exOf(s));x.setDate(x.getDate()-4);e=ymd(x)}
+  return Math.ceil((fresh_(s).length+done(s))/left(t,e))}
+const need=s=>{const n=kap(s)?sum(DB.CHAPTERS[s].filter(k=>DB.KAP[k[0]][0]<=day()),([k])=>CARD[s].filter(x=>x[2]===k&&P(x)?.f===day()).length):done(s);return Math.min(ready(s).length,Math.max(0,goal(s)-n))};
 const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0),kn=n=>n+(n===1?' Karte':' Karten');
 const pickM=()=>{const i=stacks();M=rv(i).length?'due':'new'};
 function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||x[2]===K);
-  Q=M==='all'?(shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rv(ids).filter(inK)):S==='today'?ids.flatMap(s=>fresh_(s).slice(0,need(s))):c.filter(x=>!P(x));open=false;tried='';res=null;ord=null;pick=null;hn=0}
-const sit=c=>P(c)?.b>=2;
+  Q=M==='all'?(shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rv(ids).filter(inK)):S==='today'?ids.flatMap(s=>ready(s).slice(0,need(s))):c.filter(isNew);open=false;tried='';res=null;ord=null;pick=null;hn=0}
+const sit=c=>P(c)?.b>=(isAu(c)?1:2);
 function karten(){
-  if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null;if(back){const i=Q.findIndex(x=>x[0]===back.c);if(i>=0){Q.unshift(...Q.splice(i,1));open=!!back.o&&Q[0][8]?.k!=='mc'}back=null}}
+  if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(S===AU&&!['new','solved','redo'].includes(M))M='new';if(!Q){fill();last=null;if(back){const i=Q.findIndex(x=>x[0]===back.c);if(i>=0){Q.unshift(...Q.splice(i,1));open=!!back.o&&Q[0][8]?.k!=='mc'}back=null}}
   try{localStorage.setItem('lern-wahl',JSON.stringify({S,M,K,c:Q[0]?.[0],o:open,d:day()}))}catch{}
   if(Q[0]&&!tried)tried=drafts()[Q[0][0]]||'';
   const c=Q[0],ids=stacks(),o=(v,n,s)=>`<option value="${v}"${v===s?' selected':''}>${n}</option>`;
@@ -208,20 +217,30 @@ function karten(){
   const chs=S==='today'?[]:DB.CHAPTERS[S];
   const chName=c&&DB.CHAPTERS[c[1]].find(x=>x[0]===c[2])[1];
   return top('Karteikarten','',`<div class="ctl" style="margin-top:14px"><label>Stapel<select id="cs">${live().length?o('today','Alles für heute',S):''}${DB.STACKS.map(s=>o(s[0],s[1],S)).join('')}</select></label><label>Kapitel<select id="cd"${chs.length?'':' disabled'}>${o('*','Alle Kapitel',K)+chs.map(x=>o(x[0],x[1],K)).join('')}</select></label></div>`)+`<div class="body"><div class="in">
-  <div class="tabs">${[['due','Wiederholen',nR?'heute '+nR:'nichts fällig'],['new','Neue lernen',nN?'heute noch '+nN:nD?nD+' heute geschafft':'heute keine nötig'],['hard','Schwierige',ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.b===0).length,0)+' nicht gewusst'],['all','Alle, gemischt',sum(ids,s=>CARD[s].length)+' insgesamt']].map(x=>`<button data-tab="${x[0]}" aria-pressed="${M===x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join('')}</div>
-  <section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${M==='new'&&S!=='today'?`Tagesziel ${Math.min(nD,goal(S))} von ${goal(S)}<br>${Q.length} neue übrig`:`noch ${Q.length}<br>${{due:'Wiederholen',new:'Neue Karten',hard:'Schwierige',all:'Alle'}[M]}`}</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[8]?.k==='mc'?choices(c):c[8]?.k==='code'?tests(c)+editor(c):c[7]&&c[1]==='itP'?editor(c):''}${open&&c[8]?.k!=='mc'?`<div class="a">${c[8]?'<p class="lb2">Eine mögliche Lösung</p>':''}${c[6]}</div>`:''}`:endText(ids,nN,nL)}</div></section>
-  <div class="act">${c&&c[8]?.k==='mc'?open?'<button id="next" class="main wide">Weiter</button>':'<button id="dk" class="wide">Weiß ich nicht</button>':c?open?'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button><button id="sure" class="wide">Kann ich sicher, nicht mehr zeigen</button>':`<button id="show" class="${c[8]?'':'main'}">${c[8]?'Lösung zeigen':'Antwort zeigen'}</button>`:M==='due'&&nN?`<button class="main wide" data-tab="new">Weiter mit ${nN===1?'1 neuer Karte':nN+' neuen Karten'}</button>`:M==='new'&&nR?`<button class="main wide" data-tab="due">Weiter mit ${nR===1?'1 Wiederholung':nR+' Wiederholungen'}</button>`:''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>
+  <div class="tabs">${(S===AU?[['new','Offene Aufgaben',fresh_(AU).filter(inK).length+' offen'],['solved','Gelöste ansehen',CARD[AU].filter(x=>inK(x)&&!isNew(x)).length+' erledigt']]:[['due','Wiederholen',nR?'heute '+nR:'nichts fällig'],['new','Neue lernen',nN?'heute noch '+nN:nD?nD+' heute geschafft':'heute keine nötig'],['hard','Schwierige',ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.b===0).length,0)+' nicht gewusst'],['all','Alle, gemischt',sum(ids,s=>CARD[s].length)+' insgesamt']]).map(x=>`<button data-tab="${x[0]}" aria-pressed="${M===x[0]}"><b>${x[1]}</b><span>${x[2]}</span></button>`).join('')}</div>
+  ${S===AU&&M==='solved'?solved():`<section class="sheet"><div class="field"><div><b>${c?chName:'Fertig'}</b><span>${c?stack(c[1])[1]+', '+esc(c[3]):ids.map(s=>stack(s)[1]).join(', ')}</span></div><span class="lf">${S===AU?`noch ${Q.length}<br>${M==='redo'?'Noch einmal':'Offene Aufgaben'}`:M==='new'&&S!=='today'?`Tagesziel ${Math.min(nD,goal(S))} von ${goal(S)}<br>${Q.length} neue übrig`:`noch ${Q.length}<br>${{due:'Wiederholen',new:'Neue Karten',hard:'Schwierige',all:'Alle'}[M]}`}</span></div><div class="card" id="card">${c?`<p class="q">${c[4]}</p>${c[5]}${c[8]?.k==='mc'?choices(c):c[8]?.k==='code'?tests(c)+editor(c):c[7]&&c[1]==='itP'?editor(c):''}${open&&c[8]?.k!=='mc'?`<div class="a">${c[8]?'<p class="lb2">Eine mögliche Lösung</p>':''}${c[6]}</div>`:''}`:endText(ids,nN,nL)}</div></section>
+  <div class="act">${c&&c[8]?.k==='mc'?open?'<button id="next" class="main wide">Weiter</button>':'<button id="dk" class="wide">Weiß ich nicht</button>':c?open?isAu(c)?passed()?'<p class="sv">Gelöst. Deine Lösung ist unter „Gelöste ansehen“ gespeichert.</p><button id="yes" class="main wide">Weiter</button>':'<button id="later">Später selbst lösen</button><button id="yes" class="main">Erledigt, weiter</button>':'<button id="no">Nicht gewusst</button><button id="yes" class="main">Gewusst</button><button id="sure" class="wide">Kann ich sicher, nicht mehr zeigen</button>':`<button id="show" class="${c[8]?'':'main'}">${c[8]?'Lösung zeigen':'Antwort zeigen'}</button>`:M==='due'&&nN?`<button class="main wide" data-tab="new">Weiter mit ${nN===1?'1 neuer Karte':nN+' neuen Karten'}</button>`:M==='new'&&nR?`<button class="main wide" data-tab="due">Weiter mit ${nR===1?'1 Wiederholung':nR+' Wiederholungen'}</button>`:''}</div><button id="undo"${last?'':' disabled'}>Rückgängig</button>`}
   <h2>Alle Karten durchsuchen</h2><input id="find" type="search" style="width:100%" placeholder="Suchen, z. B. append oder Steiner" aria-label="Alle Karten durchsuchen" value="${esc(find)}"><div class="list" id="list">${hits()}</div></div></div>`}
 function endText(ids,nN,nL){const t1=day(1),m=ids.reduce((n,s)=>n+CARD[s].filter(x=>P(x)?.d===t1).length,0),mo=(nL&&M==='due'?`<p>Mehr als ${cap()} Wiederholungen am Tag musst du nicht machen. ${kn(nL)} ${nL===1?'hat':'haben'} noch Zeit.</p>`:'')+(m?`<p>Morgen ${m===1?'kommt':'kommen'} ${kn(m)} zur Wiederholung.</p>`:'');
+  if(S===AU)return`<p class="q">${M==='redo'?'Fertig.':'Hier ist keine Aufgabe mehr offen.'}</p><p>Deine Lösungen findest du unter „Gelöste ansehen“.</p>`;
   return M==='due'?`<p class="q">${nN?'Keine Wiederholungen mehr für heute.':'Alles geschafft für heute.'}</p>${mo}`:M==='new'?`<p class="q">${S==='today'?'Keine neuen Karten mehr für heute.':'Hier gibt es keine neuen Karten mehr.'}</p>${S==='today'?'<p>Willst du mehr lernen, wähl oben einen einzelnen Stapel.</p>':''}${mo}`:`<p class="q">${M==='hard'?'Hier gibt es keine schwierigen Karten.':'Einmal durch.'}</p>`}
 const plain=h=>h.replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,'');
 function hits(){const f=find.trim().toLowerCase();if(f.length<2)return'';const r=DB.CARDS.filter(c=>plain(c[4]+' '+c[5]+' '+c[6]).toLowerCase().includes(f));
   return r.length?`<p style="margin:12px 0">${r.length} Treffer${r.length>60?', die ersten 60 stehen hier':''}</p>`+r.slice(0,60).map(c=>`<details><summary>${c[4]}</summary><p>${stack(c[1])[1]}, ${esc(c[3])}</p>${c[5]}${c[6]}</details>`).join(''):'<p style="margin:12px 0">Keine Karte gefunden.</p>'}
+const passed=()=>!!res?.t?.length&&res.t.every(x=>x[0]);
+function solved(){const l=CARD[AU].filter(x=>inK(x)&&!isNew(x));if(!l.length)return'<p>Hier hast du noch keine Aufgabe erledigt.</p>';
+  return DB.CHAPTERS[AU].map(([k,n])=>{const a=l.filter(x=>x[2]===k);return a.length?`<h2>${n}</h2><div class="list">${a.map(sol).join('')}</div>`:''}).join('')}
+function sol(c){const m=get('code',c[0]),mc=c[8]?.k==='mc',at=m?.d||P(c)?.f;
+  return`<details><summary>${c[4]}${m&&!m.ok?` <small>${mc?'falsch beantwortet':'mit Lösung angeschaut'}</small>`:''}</summary>${at?`<p>Bearbeitet am ${nice(at)}</p>`:''}${c[5]}${mc?`<div class="ops">${c[8].o.map((o,i)=>`<div class="op${o[1]?' ok':m?.p===i?' bad':''}"><b>${'abcd'[i]}</b><div>${o[0]}<p class="ex2">${m?.p===i?'Deine Antwort. ':''}${o[2]}</p></div></div>`).join('')}</div>`
+    :`${tests(c)}<p class="lb2">Deine Lösung</p>${m?.v?`<pre>${esc(m.v)}</pre>`:'<p>Zu dieser Aufgabe ist kein eigener Code gespeichert.</p>'}<details><summary>Eine mögliche Lösung</summary>${c[6]}</details><button data-redo="${c[0]}">Noch einmal lösen</button>`}</details>`}
+function saveAu(c,v,ok){if(ok||!get('code',c[0])?.ok)put('code',c[0],{...v,ok:ok?1:0,d:day()})}
 function rate(y){const c=Q[0];if(!c||!open)return;const o=P(c),t=day();last={c,o,Q:[...Q]};
-  const early=o&&o.d>t&&y===true,b=!y?0:y===2?4:Math.min((o?.b??0)+(early?0:1),4),G=c[1]==='itA'?GAPT:GAP;
+  if(isAu(c)){const mc=c[8]?.k==='mc';if(mc)saveAu(c,{p:pick},y);else if(y&&!passed()&&tried.trim()&&tried.trim()!==(c[8]?.s||'').trim())saveAu(c,{v:tried},0);
+    if(y||mc)draft(c[0],'');Q.shift();open=false;tried='';res=null;ord=null;pick=null;hn=0;put(ck(AU),c[0],{b:y||mc||o?.b>0?1:0,d:t,f:o?.f||t,r:t});return draw(1)}
+  const early=o&&o.d>t&&y===true,b=!y?0:y===2?4:Math.min((o?.b??0)+(early?0:1),4);
   const ex=toD(exOf(c[1]));ex.setDate(ex.getDate()+1);
   draft(c[0],'');Q.shift();if(!y)Q.splice(Math.min(4,Q.length),0,c);open=false;tried='';res=null;ord=null;pick=null;hn=0;
-  put(ck(c[1]),c[0],{b,d:!y?day(1):y===2?ymd(ex):early?o.d:day(o?G[b-1]:c[1]==='itA'?7:FIRST),f:o?.f||t,r:t});draw(1)}
+  put(ck(c[1]),c[0],{b,d:!y?day(1):y===2?ymd(ex):early?o.d:day(GAP[b-1]),f:o?.f||t,r:t});draw(1)}
 function undo(){if(!last)return;const{c,o}=last;Q=last.Q;last=null;open=false;tried='';res=null;ord=null;pick=null;hn=0;put(ck(c[1]),c[0],o?{b:o.b,d:o.d,f:o.f,...(o.r?{r:o.r}:{})}:{x:1});draw(1)}
 
 /* Python-Editor: Farben: Befehle lila, Parameter orange, Ausführen im Hintergrund */
@@ -260,7 +279,8 @@ function run(chk){if(running)return halt('Angehalten.');const code=$('try').valu
   W.onmessage=({data:d})=>{if(d.ready)wReady=true;else if(d.fail)halt('Python konnte nicht geladen werden. Prüfe dein Internet und versuch es noch einmal.');
     else if(d.start){res.m='';show();limit=setTimeout(()=>halt('Nach 5 Sekunden gestoppt. Wahrscheinlich eine Endlosschleife: Ändert sich in deiner while-Schleife etwas?'),5000)}
     else if(d.out){if(res.o.length<20000){res.o+=d.out;if(!show.q){show.q=1;setTimeout(()=>{show.q=0;show()},60)}}}
-    else if(d.done){clearTimeout(limit);running=false;if(d.tests){res={t:d.tests,own:d.own};if(d.tests.every(x=>x[0])&&!open&&page==='karten'&&Q?.[0]?.[0]===id){open=true;const y=scrollY;draw();scrollTo(0,y);return}return show()}res.e=d.err;if(!res.o&&!d.err)res.m='Läuft ohne Fehler, gibt aber nichts aus. Ruf deine Funktion mit print(...) auf.';show()}};
+    else if(d.done){clearTimeout(limit);running=false;if(d.tests){res={t:d.tests,own:d.own};if(d.tests.every(x=>x[0])&&Q?.[0]?.[0]===id&&isAu(Q[0])){const c=Q[0],o=P(c);tried=code;saveAu(c,{v:code},1);put(ck(AU),id,{b:1,d:day(),f:o?.f||day(),r:day()})}
+      if(d.tests.every(x=>x[0])&&page==='karten'&&Q?.[0]?.[0]===id){open=true;const y=scrollY;draw();scrollTo(0,y);return}return show()}res.e=d.err;if(!res.o&&!d.err)res.m='Läuft ohne Fehler, gibt aber nichts aus. Ruf deine Funktion mit print(...) auf.';show()}};
   W.postMessage({code,tests:T})}
 function ins(t){const e=$('try');e.focus();if(!document.execCommand('insertText',false,t)){e.setRangeText(t,e.selectionStart,e.selectionEnd,'end');e.dispatchEvent(new Event('input',{bubbles:true}))}}
 function shift(back){const e=$('try'),v=e.value,a=v.lastIndexOf('\n',e.selectionStart-1)+1,s=e.selectionStart,z=e.selectionEnd;let b=v.indexOf('\n',z>s&&v[z-1]==='\n'?z-1:z);if(b<0)b=v.length;
@@ -295,7 +315,7 @@ function stand(){const all=DB.CARDS.filter(sit).length,b=DB.PLAN.filter(p=>p[2])
   const bar=(n,x,y,u)=>`<div class="bar"><span>${n}</span><i><b style="width:${y?x/y*100:0}%"></b></i><span>${x} / ${y} ${u}</span></div>`;
   return top('Dein Stand',`${hd} von ${h} Stunden gelernt, ${all} von ${DB.CARDS.length} Karten sitzen`)+`<div class="body"><div class="in"><h2 style="margin-top:0">Lernstunden</h2>${EXAM.map(e=>{const p=b.filter(x=>x[3]===e[3]);return bar(NAME[e[3]],p.filter(x=>isDone(x[0])).reduce((s,x)=>s+x[2],0),p.reduce((s,x)=>s+x[2],0),'h')}).join('')}
   <h2>Gestoppte Zeit</h2><div class="list">${Object.keys(NAME).map(k=>`<div class="tz"><span>${NAME[k]}</span><span>${clock(total('',k))}</span></div>`).join('')}<div class="tz"><b>Insgesamt</b><b>${clock(total())}</b></div></div>
-  <h2>Karten, die sitzen</h2><p>Eine Karte sitzt, wenn du sie an zwei verschiedenen Tagen gewusst hast.</p>${DB.STACKS.map(s=>bar(s[1],CARD[s[0]].filter(sit).length,CARD[s[0]].length,'')).join('')}
+  <h2>Karten, die sitzen</h2><p>Eine Karte sitzt, wenn du sie an zwei verschiedenen Tagen gewusst hast. Eine IT-Aufgabe zählt, sobald du sie erledigt hast.</p>${DB.STACKS.map(s=>bar(s[1],CARD[s[0]].filter(sit).length,CARD[s[0]].length,'')).join('')}
   <h2>Kapitel</h2><div class="list">${DB.STACKS.map(s=>`<details><summary>${s[1]}</summary>${DB.CHAPTERS[s[0]].map(([k,n])=>{const c=CARD[s[0]].filter(x=>x[2]===k);return bar(n,c.filter(sit).length,c.length,'')}).join('')}</details>`).join('')}</div></div></div>`}
 
 /* Anzeige */
@@ -318,6 +338,7 @@ view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(
   else if(b.id==='tip'){hn++;tried=$('try')?.value||'';const y=scrollY;draw();scrollTo(0,y)}
   else if(b.id==='rst'){if(running)halt('');tried='';res=null;draft(Q[0][0],'');draw()}
   else if(b.id==='run')run();else if(b.id==='in')shift();else if(b.id==='ou')shift(1);
+  else if(b.id==='later')rate(false);else if(b.dataset.redo){Q=[DB.CARDS.find(c=>c[0]===b.dataset.redo)];M='redo';last=null;open=false;tried='';res=null;ord=null;pick=null;hn=0;draw();scrollTo(0,0)}
   else if(b.id==='sure')rate(2);
   else if(b.id==='yes')rate(true);else if(b.id==='no')rate(false);else if(b.id==='undo')undo();
   else if(b.dataset.d||b.dataset.w!==undefined){const w=+b.dataset.w,y=scrollY;sel=b.dataset.d||(w?plus(sel,w):day());draw();scrollTo(0,y);const f=b.dataset.d?`[data-d="${sel}"]`:`[data-w="${w}"]`;view.querySelector(f)?.focus({preventScroll:true});
