@@ -1,5 +1,5 @@
 // Hält die Website offline bereit. Neue Version: Nummer erhöhen.
-const V='lern-14',F=['./','app.js?v=14','app.css?v=14','config.js','manifest.webmanifest','icon-180.png','b400.woff2','b500.woff2','b600.woff2','c700.woff2'];
+const V='lern-15',F=['./','app.js?v=15','app.css?v=15','config.js','manifest.webmanifest','icon-180.png','b400.woff2','b500.woff2','b600.woff2','c700.woff2'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V&&x!=='py-1').map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);

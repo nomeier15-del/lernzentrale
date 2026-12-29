@@ -112,7 +112,7 @@ function plan(){
 /* Karten */
 const stack=id=>DB.STACKS.find(s=>s[0]===id),ck=s=>'c-'+s,P=c=>get(ck(c[1]),c[0]);
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
-let S='today',M='',K='*',Q=null,open=false,last=null,find='',tried='';
+let back=null,S='today',M='',K='*',Q=null,open=false,last=null,find='',tried='';
 /* Wiederholen: alles, was heute fällig ist. Neu: Tagesziel = offene Karten / verbleibende Kartentage bis 5 Tage vor der Prüfung */
 const daily=()=>DB.DAILY[day()]?.[0]||[],exOf=s=>EXAM.find(p=>p[3]===stack(s)[2])[1];
 const live=()=>DB.STACKS.map(s=>s[0]).filter(s=>exOf(s)>=day());
@@ -129,7 +129,8 @@ function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||
   Q=M==='all'?(K==='it-Ue'?[...c]:shuf([...c])):M==='hard'?shuf(c.filter(x=>P(x)?.b===0)):M==='due'?shuf(rev(ids).filter(inK)):S==='today'?ids.flatMap(s=>fresh_(s).slice(0,need(s))):c.filter(x=>!P(x));open=false;tried='';res=null}
 const sit=c=>P(c)?.b>=2;
 function karten(){
-  if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null}
+  if(S==='today'&&!live().length)S='itP';if(!M)pickM();if(!Q){fill();last=null;if(back){const i=Q.findIndex(x=>x[0]===back.c);if(i>=0){Q.unshift(...Q.splice(i,1));open=!!back.o}back=null}}
+  try{localStorage.setItem('lern-wahl',JSON.stringify({S,M,K,c:Q[0]?.[0],o:open,d:day()}))}catch{}
   if(Q[0]&&!tried)tried=drafts()[Q[0][0]]||'';
   const c=Q[0],ids=stacks(),o=(v,n,s)=>`<option value="${v}"${v===s?' selected':''}>${n}</option>`;
   const nR=rev(ids).length,nN=sum(ids,need),nD=sum(ids,done);
@@ -280,6 +281,7 @@ async function fresh(){if(Date.now()-checked<120000)return;checked=Date.now();
     if(!typing&&!mid){const y=scrollY;draw();scrollTo(0,y)}}catch{checked=0}}
 function start(t){load(t);
   try{const m=JSON.parse(read(mem()));if(m){L=m.L;dirty=new Set(m.d)}}catch{}
+  try{const w=JSON.parse(read('lern-wahl'));if(w&&w.d===day()&&(w.S==='today'||stack(w.S))&&(w.K==='*'||DB.CHAPTERS[w.S]?.some(x=>x[0]===w.K))){S=w.S;M=w.M;K=w.K;back=w}}catch{}
   $('login').hidden=true;$('app').hidden=false;route();status('Fortschritt wird geladen …');sync(true)}
 token=read('lern-schluessel')||'';const saved=read('lern-inhalt');
 if(token&&saved){start(saved);fresh()}
