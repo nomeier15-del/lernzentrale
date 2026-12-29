@@ -284,5 +284,9 @@ function start(t){load(t);
 token=read('lern-schluessel')||'';const saved=read('lern-inhalt');
 if(token&&saved){start(saved);fresh()}
 else $('login').hidden=false;
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+/* Neue Version der Website: Hinweis zeigen, Code und Uhr bleiben erhalten */
+if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)$('neu').hidden=false});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{const u=()=>document.hidden||r.update().catch(()=>{});setInterval(u,60000);document.addEventListener('visibilitychange',u)},()=>{})}
+$('neu').onclick=()=>location.reload();
 }
