@@ -58,6 +58,32 @@ function itTask(d){const x=DB.DAILY[d];if(!x||!x[1])return'';const id='it-'+d,ok
   return `<div class="it${ok?' done':''}"><label class="ck"><input type="checkbox" data-p="${id}"${ok?' checked':''} aria-label="Tägliche IT-Aufgabe erledigt"></label><div><h3>15 Minuten IT: ${esc(x[1])}</h3></div><span class="h">0,25 h</span></div>`}
 const top=(h,p,x='')=>`<section class="top"><div class="in"><h1>${h}</h1>${p?`<p>${p}</p>`:''}${x}</div></section>`;
 function track(){let nx=true;return `<div class="track">${EXAM.map(p=>{const n=until(p[1]);const c=n<0?'past':nx?(nx=false,'nx'):'';return `<div class="${c}"><b class="num${n<1?' w':''}">${n<0?'fertig':n===0?'heute':n}</b><span>${n>0?(n===1?'Tag bis ':'Tage bis '):''}${p[3]}</span><span>${nice(p[1])}</span></div>`}).join('')}</div>`}
+/* Stoppuhr: time.run = laufender Block {s: Start oder 0, a: gesammelte ms, f: Fach}, time['e…'] = fertiger Block {m: ms, f, d} */
+const two=n=>String(n).padStart(2,'0'),clock=ms=>{const x=Math.max(0,Math.floor(ms/1000));return `${Math.floor(x/3600)}:${two(Math.floor(x/60)%60)}:${two(x%60)}`};
+const runT=()=>get('time','run'),runMs=()=>{const x=runT();return x?x.a+(x.s?Date.now()-x.s:0):0};
+const entries=()=>Object.keys(L.time||{}).filter(k=>k!=='run'&&get('time',k)).map(k=>[k,get('time',k)]).sort((a,b)=>b[1].d.localeCompare(a[1].d)||b[0].localeCompare(a[0]));
+const total=(from,f)=>entries().reduce((n,[,e])=>n+((!from||e.d>=from)&&(!f||e.f===f)?e.m:0),0)+(runT()&&(!f||runT().f===f)?runMs():0);
+let fach='',delT='',tNote='';
+const fachNow=()=>runT()?.f||fach||DB.PLAN.find(p=>p[2]&&when(p)===day()&&!isDone(p[0]))?.[3]||'IT';
+const fopts=v=>Object.keys(NAME).map(k=>`<option value="${k}"${k===v?' selected':''}>${NAME[k]}</option>`).join('');
+function tStart(){const x=runT();tNote='';put('time','run',{s:Date.now(),a:x?x.a:0,f:fachNow()})}
+function tPause(){const x=runT();if(x?.s)put('time','run',{s:0,a:runMs(),f:x.f})}
+function tStop(save){const x=runT(),m=runMs();if(!x)return;put('time','run',{x:1});
+  if(!save)tNote='Zeit verworfen.';else if(m<30000)tNote='Unter 30 Sekunden, nicht mitgezählt.';else{put('time','e'+Date.now().toString(36),{m:Math.round(m),f:x.f,d:x.s&&!x.a?ymd(new Date(x.s)):day()});tNote=`${clock(m)} für ${NAME[x.f]} zur Gesamtzeit gezählt.`}}
+function uhr(){const x=runT(),f=fachNow(),long=x?.s&&Date.now()-x.s>4*36e5;
+  return `<section class="tm"><div class="blk"><p>Dieser Block</p><b class="num" data-clock="run">${clock(runMs())}</b><label for="tf">Fach</label><select id="tf">${fopts(f)}</select>
+  <div class="run">${!x?'<button id="ts" class="main">Start</button>':x.s?'<button id="tp" class="main">Pause</button>':'<button id="ts" class="main">Weiter</button>'}${x?'<button id="te">Block fertig</button><button id="tx">Verwerfen</button>':''}</div>${long?'<p class="msg">Die Uhr läuft seit über 4 Stunden. Hast du vergessen, sie zu stoppen? Dann verwirf die Zeit und trag sie unten richtig nach.</p>':''}${tNote?`<p class="msg" role="status">${tNote}</p>`:''}</div>
+  <div class="all"><p>Insgesamt gelernt</p><b class="num" data-clock="all">${clock(total())}</b><p>Heute <b data-clock="day">${clock(total(day()))}</b></p><p>Diese Woche <b data-clock="week">${clock(total(monday(day())))}</b></p>
+  <details id="nt"><summary>Zeit nachtragen oder löschen</summary><div class="nt"><label for="nf">Fach</label><select id="nf">${fopts(f)}</select><label for="nm">Minuten</label><input id="nm" type="number" inputmode="numeric" min="1" max="900"><label for="nd">Tag</label><input id="nd" type="date" value="${day()}" max="${day()}"><button id="na">Nachtragen</button></div>
+  <ul class="tl">${entries().slice(0,10).map(([k,e])=>`<li><span>${nice(e.d)} ${e.f}</span><span>${clock(e.m)}</span><button class="link" data-td="${k}">${delT===k?'Wirklich löschen?':'Löschen'}</button></li>`).join('')}</ul></details></div></section>`}
+const tBar=()=>{const x=runT(),b=$('tbar');b.hidden=!x||page==='heute';b.innerHTML=b.hidden?'':`<a href="#heute">${x.f} <b data-clock="run">${clock(runMs())}</b></a><button id="${x.s?'tp':'ts'}">${x.s?'Pause':'Weiter'}</button><button id="te">Block fertig</button>`};
+setInterval(()=>{if(!DB||document.hidden||!runT()?.s)return;document.querySelectorAll('[data-clock]').forEach(e=>{const c=e.dataset.clock,v=clock(c==='run'?runMs():c==='all'?total():total(c==='day'?day():monday(day())));if(e.textContent!==v)e.textContent=v})},500);
+function tClick(b){const i=b.id;if(i==='ts')tStart();else if(i==='tp')tPause();else if(i==='te')tStop(1);else if(i==='tx')tStop(0);
+  else if(i==='na'){const m=+$('nm').value,d=$('nd').value;if(!(m>0&&m<=900)||!d||d>day()){$('nm').focus();return true}put('time','e'+Date.now().toString(36),{m:m*6e4,f:$('nf').value,d});tNote=`${m} Minuten nachgetragen.`}
+  else if(b.dataset.td){if(delT!==b.dataset.td)delT=b.dataset.td;else{put('time',delT,{x:1});delT=''}}
+  else return false;
+  if(page==='heute'){const o=$('nt')?.open,y=scrollY;draw();if(o)$('nt').open=true;scrollTo(0,y)}else tBar();return true}
+
 /* Wochenkalender: sel = gewählter Tag */
 let sel=day();
 const plus=(s,n)=>{const d=toD(s);d.setDate(d.getDate()+n);return ymd(d)},monday=s=>plus(s,-((toD(s).getDay()+6)%7));
@@ -74,7 +100,7 @@ function heute(){
   const cards=`<h2>Karteikarten heute</h2>${nR+nN?`<div class="go two"><div><p class="num">${nR}</p><p>wiederholen</p>${nR?'<a href="#karten" data-today="due"><button class="main" tabindex="-1">Wiederholen</button></a>':''}</div><div><p class="num">${nN}</p><p>neue lernen</p>${nN?'<a href="#karten" data-today="new"><button class="main" tabindex="-1">Neue lernen</button></a>':''}</div></div>`:`<p>${rs.length?'Alles geschafft für heute.':'Heute sind keine Karten dran.'}</p>`}${rs.length?`<table class="kt"><thead><tr><th>Stapel</th><th>Wiederholen</th><th>Neu</th></tr></thead><tbody>${rs.map(x=>`<tr><td><a href="#karten" data-s="${x[0]}">${stack(x[0])[1]}</a></td><td>${x[1]}</td><td>${x[2]}</td></tr>`).join('')}</tbody></table>`:''}`;
   const todo=SL.map(p=>block(p)).join('')+itTask(sel);
   return top(nice(t,1),h?`${h} Stunden geplant`:'Heute steht kein Lernblock im Plan.',track())+`<div class="body"><div class="in">
-  ${week()}<div id="tag"><h2>${sel===t?'Heute dran':nice(sel,1)}</h2>${todo||'<p>An diesem Tag steht nichts im Plan.</p>'}</div>${cards}
+  ${uhr()}${week()}<div id="tag"><h2>${sel===t?'Heute dran':nice(sel,1)}</h2>${todo||'<p>An diesem Tag steht nichts im Plan.</p>'}</div>${cards}
   ${late.length?`<h2>Noch offen von vorher</h2>${late.map(p=>block(p,1)).join('')}`:''}
   ${nd&&sel===t?`<h2>Als Nächstes: ${nice(nd,1)}</h2>${DB.PLAN.filter(p=>when(p)===nd).map(p=>block(p)).join('')}`:''}</div></div>`}
 let filt='*',old=false;
@@ -179,6 +205,7 @@ async function upload(k,list){const m=$('u-'+k);let n=0;
 function stand(){const all=DB.CARDS.filter(sit).length,b=DB.PLAN.filter(p=>p[2]),hd=b.filter(p=>isDone(p[0])).reduce((s,p)=>s+p[2],0),h=b.reduce((s,p)=>s+p[2],0);
   const bar=(n,x,y,u)=>`<div class="bar"><span>${n}</span><i><b style="width:${y?x/y*100:0}%"></b></i><span>${x} / ${y} ${u}</span></div>`;
   return top('Dein Stand',`${hd} von ${h} Stunden gelernt, ${all} von ${DB.CARDS.length} Karten sitzen`)+`<div class="body"><div class="in"><h2 style="margin-top:0">Lernstunden</h2>${EXAM.map(e=>{const p=b.filter(x=>x[3]===e[3]);return bar(NAME[e[3]],p.filter(x=>isDone(x[0])).reduce((s,x)=>s+x[2],0),p.reduce((s,x)=>s+x[2],0),'h')}).join('')}
+  <h2>Gestoppte Zeit</h2><div class="list">${Object.keys(NAME).map(k=>`<div class="tz"><span>${NAME[k]}</span><span>${clock(total('',k))}</span></div>`).join('')}<div class="tz"><b>Insgesamt</b><b>${clock(total())}</b></div></div>
   <h2>Karten, die sitzen</h2><p>Eine Karte sitzt, wenn du sie an zwei verschiedenen Tagen gewusst hast.</p>${DB.STACKS.map(s=>bar(s[1],CARD[s[0]].filter(sit).length,CARD[s[0]].length,'')).join('')}
   <h2>Kapitel</h2><div class="list">${DB.STACKS.map(s=>`<details><summary>${s[1]}</summary>${DB.CHAPTERS[s[0]].map(([k,n])=>{const c=CARD[s[0]].filter(x=>x[2]===k);return bar(n,c.filter(sit).length,c.length,'')}).join('')}</details>`).join('')}</div></div></div>`}
 
@@ -186,10 +213,11 @@ function stand(){const all=DB.CARDS.filter(sit).length,b=DB.PLAN.filter(p=>p[2])
 const V={heute,plan,karten,faecher,stand};let page='heute',drawn=day();
 function draw(stay){view.innerHTML=V[page]();document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+page?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   if(page==='faecher'){drawFiles()}
-  tint();paint();if(running)show();
+  tint();paint();if(running)show();tBar();
   if(stay){const s=document.querySelector('.sheet');if(s&&s.getBoundingClientRect().top<0)s.scrollIntoView({block:'start'})}}
 function route(){const p=location.hash.slice(1);page=V[p]?p:'heute';draw();scrollTo(0,0)}
-view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(!b)return;
+$('tbar').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tClick(b)});
+view.addEventListener('click',async e=>{const b=e.target.closest('button,a');if(!b)return;if(tClick(b))return;
   if(b.dataset.today!==undefined){S='today';M=b.dataset.today;K='*';Q=null}
   else if(b.dataset.s){S=b.dataset.s;M='';K='*';Q=null}
   else if(b.dataset.tab){M=b.dataset.tab;Q=null;draw(1)}
@@ -206,6 +234,7 @@ view.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(d.p){put('plan',d.p,{...get('plan',d.p),v:t.checked?1:0});const y=scrollY;draw();scrollTo(0,y)}
   else if(d.m){if(t.value){put('plan',d.m,{...get('plan',d.m),d:t.value});const y=scrollY;draw();scrollTo(0,y)}}
   else if(d.u){upload(d.u,[...t.files]);t.value=''}
+  else if(t.id==='tf'){fach=t.value;const x=runT();if(x){put('time','run',{s:x.s,a:x.a,f:fach})}}
   else if(t.id==='pf'){filt=t.value;draw()}
   else if(t.id==='cs'){S=t.value;K='*';M='';Q=null;draw()}else if(t.id==='cd'){K=t.value;Q=null;draw()}});
 view.addEventListener('input',e=>{const t=e.target;if(t.id==='try'){if(/[„“”‚‘’]/.test(t.value)){const a=t.selectionStart;t.value=t.value.replace(/[„“”]/g,'"').replace(/[‚‘’]/g,"'");t.setSelectionRange(a,a)}tried=t.value;paint()}
