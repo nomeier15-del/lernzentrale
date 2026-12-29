@@ -91,3 +91,5 @@ nav{position:fixed;top:auto;bottom:0;left:0;right:0;padding:0 4px env(safe-area-
 .track{grid-template-columns:repeat(3,1fr);row-gap:20px;border:0}.track div{border-top:3px solid #fff}
 .ctl{grid-template-columns:1fr 1fr}.subj{grid-template-columns:1fr}
 .bar{grid-template-columns:1fr auto}.bar i{grid-column:1/-1;order:3}}
+
+select option{background:#141416;color:#fff}
