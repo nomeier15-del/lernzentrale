@@ -97,7 +97,7 @@ function heute(){
   const t=day(),L1=DB.PLAN.filter(p=>when(p)===t),SL=DB.PLAN.filter(p=>when(p)===sel),late=DB.PLAN.filter(p=>p[2]&&when(p)<t&&!isDone(p[0]));
   const h=L1.reduce((s,p)=>s+p[2],0),ls=live(),rT=revToday(),rs=ls.map(s=>[s,rT.filter(c=>c[1]===s).length,need(s),done(s)]).filter(x=>x[1]||x[2]||x[3]),nR=sum(rs,x=>x[1]),nN=sum(rs,x=>x[2]);
   const nd=[...new Set(DB.PLAN.map(when))].filter(d=>d>t).sort()[0];
-  const cards=`<h2>Karteikarten heute</h2>${nR+nN?`<div class="go two"><div><p class="num">${nR}</p><p>wiederholen</p>${nR?'<a href="#karten" data-today="due"><button class="main" tabindex="-1">Wiederholen</button></a>':''}</div><div><p class="num">${nN}</p><p>neue lernen</p>${nN?'<a href="#karten" data-today="new"><button class="main" tabindex="-1">Neue lernen</button></a>':''}</div></div>`:`<p>${rs.length?'Alles geschafft für heute.':'Heute sind keine Karten dran.'}</p>`}${rs.length?`<table class="kt"><thead><tr><th>Stapel</th><th>Wiederholen</th><th>Neu</th></tr></thead><tbody>${rs.map(x=>`<tr><td><a href="#karten" data-s="${x[0]}">${stack(x[0])[1]}</a></td><td>${x[1]}</td><td>${x[2]}</td></tr>`).join('')}</tbody></table>`:''}`;
+  const cards=`<h2>Karteikarten heute</h2>${nR+nN?`<div class="go two"><div><p class="num">${nR}</p><p>wiederholen</p>${nR?'<a href="#karten" data-today="due"><button class="main" tabindex="-1">Wiederholen</button></a>':''}</div><div><p class="num">${nN}</p><p>neue lernen${(o=>o?`, davon ${o} von den letzten Tagen`:'')(sum(ls,older))}</p>${nN?'<a href="#karten" data-today="new"><button class="main" tabindex="-1">Neue lernen</button></a>':''}</div></div>`:`<p>${rs.length?'Alles geschafft für heute.':'Heute sind keine Karten dran.'}</p>`}${rs.length?`<table class="kt"><thead><tr><th>Stapel</th><th>Wiederholen</th><th>Neu</th></tr></thead><tbody>${rs.map(x=>`<tr><td><a href="#karten" data-s="${x[0]}">${stack(x[0])[1]}</a></td><td>${x[1]}</td><td>${x[2]}</td></tr>`).join('')}</tbody></table>`:''}`;
   const todo=SL.map(p=>block(p)).join('')+itTask(sel);
   return top(nice(t,1),h?`${h} Stunden geplant`:'Heute steht kein Lernblock im Plan.',track())+`<div class="body"><div class="in">
   ${uhr()}${week()}<div id="tag"><h2>${sel===t?'Heute dran':nice(sel,1)}</h2>${todo||'<p>An diesem Tag steht nichts im Plan.</p>'}</div>${cards}
@@ -158,8 +158,8 @@ const redraw=()=>{const y=scrollY;draw();scrollTo(0,y)};
 let vd='',wo={};
 const D0='2026-12-29',D9='2027-02-05';
 function newFor(d){const t=day();if(d<t)return[];if(d===t)return live().flatMap(s=>ready(s).slice(0,need(s)));
-  const part=(c,a,b)=>{const f=a<t?t:a;if(d<f||d>b||!c.length)return[];const q=Math.ceil(c.length/left(f,b)),n=q*(left(f,d)-1);return c.slice(n,n+q)};
-  return live().flatMap(s=>kap(s)?DB.CHAPTERS[s].flatMap(([k])=>part(fresh_(s).filter(x=>x[2]===k),...DB.KAP[k])):DB.NEU[s]?part(fresh_(s),...DB.NEU[s]):[])}
+  const part=(c,n,f,a,b)=>{const u=c.filter(isNew),o=c.length-u.length,g=t=>Math.max(0,f+lin(n,a,b,t)-o);return u.slice(g(plus(d,-1)),g(d))};
+  return live().flatMap(s=>kap(s)?DB.CHAPTERS[s].flatMap(([k])=>{const c=CARD[s].filter(x=>x[2]===k);return part(c,c.length,0,...DB.KAP[k])}):DB.NEU[s]?part(CARD[s],CARD[s].length-(DB.NEU[s][2]||0),DB.NEU[s][2]||0,...DB.NEU[s]):[])}
 function was(d,now){const B=DB.PLAN.filter(p=>p[2]&&when(p)===d),N=newFor(d),G=[];
   for(const c of N){const g=G.find(x=>x.k===c[2]);g?g.c.push(c):G.push({k:c[2],s:c[1],c:[c]})}
   const ul=(h,a)=>a?.length?`<h4>${h}</h4><ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`:'';
@@ -224,14 +224,14 @@ function revToday(){const t=day(),l=live(),n=l.reduce((a,s)=>a+CARD[s].filter(x=
   return rev(l).sort((a,b)=>exOf(a[1]).localeCompare(exOf(b[1]))||P(a).b-P(b).b).slice(0,Math.max(0,cap()-n))}
 const rv=ids=>S==='today'?revToday():rev(ids);
 const done=s=>{const t=day();return CARD[s].filter(x=>P(x)?.f===t).length},fresh_=s=>CARD[s].filter(isNew);
-/* Neue Karten: DB.NEU[Stapel] oder je Kapitel DB.KAP[Kapitel] = [erster Tag, letzter Tag]. Was dann noch fehlt, kommt bei Stapeln bis 4 Tage vor der Prüfung, bei Kapiteln sofort */
+/* Neue Karten: DB.NEU[Stapel] = [erster Tag, letzter Tag, vorher schon gelernt] oder je Kapitel DB.KAP[Kapitel] = [erster Tag, letzter Tag]. Jeden Tag kommt eine gleich große Portion dazu. Was liegen bleibt, bleibt liegen und wird aufaddiert */
 const kap=s=>DB.KAP&&DB.CHAPTERS[s].some(k=>DB.KAP[k[0]]),left=(t,e)=>Math.max(1,Math.round((toD(e)-toD(t))/864e5)+1);
 const ready=s=>kap(s)?fresh_(s).filter(x=>DB.KAP[x[2]][0]<=day()).sort((a,b)=>DB.KAP[a[2]][0].localeCompare(DB.KAP[b[2]][0])):fresh_(s);
-function goal(s){const t=day();
-  if(kap(s))return sum(DB.CHAPTERS[s].filter(k=>DB.KAP[k[0]][0]<=t),([k])=>{const c=CARD[s].filter(x=>x[2]===k);return Math.ceil(c.filter(x=>isNew(x)||P(x).f===t).length/left(t,DB.KAP[k][1]))});
-  const[a,b]=DB.NEU?.[s]||['9'];if(t<a)return 0;let e=b;if(t>b){const x=toD(exOf(s));x.setDate(x.getDate()-4);e=ymd(x)}
-  return Math.ceil((fresh_(s).length+done(s))/left(t,e))}
-const need=s=>{const n=kap(s)?sum(DB.CHAPTERS[s].filter(k=>DB.KAP[k[0]][0]<=day()),([k])=>CARD[s].filter(x=>x[2]===k&&P(x)?.f===day()).length):done(s);return Math.min(ready(s).length,Math.max(0,goal(s)-n))};
+const lin=(n,a,b,t)=>t<a?0:t>=b?n:Math.ceil(n*left(a,t)/left(a,b)),seenN=c=>c.filter(x=>!isNew(x)).length;
+/* So viele neue Karten sind bis Tag t aufgelaufen und noch nicht gelernt */
+function owed(s,t){if(kap(s))return sum(DB.CHAPTERS[s],([k])=>{const c=CARD[s].filter(x=>x[2]===k);return Math.max(0,lin(c.length,...DB.KAP[k],t)-seenN(c))});
+  const v=DB.NEU?.[s];if(!v)return 0;const c=CARD[s],b=v[2]||0;return t<v[0]?0:Math.max(0,b+lin(c.length-b,v[0],v[1],t)-seenN(c))}
+const need=s=>Math.min(ready(s).length,owed(s,day())),older=s=>Math.min(need(s),owed(s,day(-1)));
 const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0),kn=n=>n+(n===1?' Karte':' Karten');
 const pickM=()=>{const i=stacks();M=rv(i).length?'due':'new'};
 function fill(){const ids=stacks(),c=ids.flatMap(s=>CARD[s]).filter(x=>K==='*'||x[2]===K);
@@ -406,7 +406,7 @@ const WD=['sonntag','montag','dienstag','mittwoch','donnerstag','freitag','samst
 const FA={TZ:/\btz\b|\bt ?z\b|zeichnen/,Chemie:/chemie|werkstoff/,IT:/\bit\b|python|informatik|programmier/,TM:/\btm\b|mechanik/,BWL:/\bbwl\b|betriebswirt/,Mathe:/mathe/};
 const nrm=s=>s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss');
 const hrs=d=>DB.PLAN.filter(p=>p[2]&&when(p)===d).reduce((n,p)=>n+p[2],0),hT=n=>n===1?'1 Stunde':n+' Stunden';
-const LIM={'2026-12-29':10,'2026-12-30':1,'2026-12-31':6,'2027-01-01':6,'2027-01-02':2},lim=d=>LIM[d]??(d<'2027-01-07'?10:{0:6,6:6,1:2,2:2}[toD(d).getDay()]??4);
+const LIM={'2027-01-02':1,'2027-01-03':4},lim=d=>LIM[d]??(d<'2027-01-07'?10:{0:6,6:6,1:2,2:2}[toD(d).getDay()]??4);
 const exD=f=>EXAM.find(p=>p[3]===f)[1];
 let tkU=null,tkB=[],tkBusy=false;
 function answer(t,b=[]){tkB=b;$('tka').innerHTML=`<p>${esc(t)}</p>${b.length?`<div class="run">${b.map((x,i)=>`<button type="button" data-tk="${i}">${esc(x[0])}</button>`).join('')}</div>`:''}`}
